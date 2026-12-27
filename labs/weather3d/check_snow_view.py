@@ -1,0 +1,38 @@
+"""Verify same-tick NPR switching, snow conservation and replay on WebGL2."""
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+
+def check():
+    with sync_playwright() as pw:
+        b=pw.chromium.launch(args=['--use-angle=d3d11','--ignore-gpu-blocklist','--allow-file-access-from-files'],ignore_default_args=['--disable-gpu'])
+        p=b.new_page()
+        errors=[]
+        p.on('pageerror',lambda e:errors.append(str(e)))
+        p.add_init_script('window.rainSceneMeshes=[];')
+        url=Path(__file__).with_name('rain3d-proto.html').resolve().as_uri()
+        p.goto(url+'?mode=snow&bg=misty_pines&showmesh=1&occupancy=texture&windMode=neural',timeout=180000)
+        result=p.evaluate("""()=>{
+          const sample=(t,style)=>{
+            styleControl.value=style;
+            renderAt(t);
+            const rgba=new Uint8Array(4*W*H);
+            gl.readPixels(0,0,W,H,gl.RGBA,gl.UNSIGNED_BYTE,rgba);
+            let hash=0;
+            for(let i=0;i<rgba.length;i+=13)hash=(Math.imul(hash,31)+rgba[i])>>>0;
+            return {hash,b:snowBudget(),error:gl.getError()};
+          };
+          const a=['natural','anime','illustration','natural'].map(style=>sample(3.2,style));
+          renderAt(4);
+          a.push(sample(3.2,'natural'));
+          return a;
+        }""")
+        assert not errors,errors
+        assert all(not a['error'] for a in result)
+        assert len({a['hash'] for a in result[:3]})==3
+        assert result[0]==result[3]==result[4], [a['hash'] for a in result]
+        assert all(a['b']==result[0]['b'] and abs(a['b']['residualKg'])<1e-6 for a in result)
+        print('Style and rewind checks passed',[a['hash'] for a in result])
+        b.close()
+
+if __name__=='__main__':
+    check()

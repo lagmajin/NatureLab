@@ -16,7 +16,7 @@ class ForestSound {
     this.seed=(Math.imul(this.seed,1664525)+1013904223)>>>0;
     return this.seed/2147483648-1;
   }
-  update({gust,rustle,hits},duration){
+  update({gust,rustle,hits,powder},duration){
     this.wind=gust;this.leaves=rustle;
     // Independent smooth noise bands, indexed by elapsed seconds so their
     // timing does not depend on the number of voices or the playback FPS.
@@ -37,7 +37,7 @@ class ForestSound {
       .20*field(t*1.37,127)+.28*(this.density-1)+.16*gust));
     for(let c=0;c<2;c++){
       this.drift[c]=1+.33*field(t*.63-c*.35,71)+.16*field(t*1.88,31+c);
-      this.side[c]=this.shower*(1+.22*field(t*1.9-c*.67,213)+.085*field(t*5,307+c));
+      this.side[c]=powder!==undefined?.025+.18*powder:this.shower*(1+.22*field(t*1.9-c*.67,213)+.085*field(t*5,307+c));
     }
     for(const [wet,pan,amp,offset] of hits){
       if(this.voices.length>=96)break;
@@ -112,6 +112,8 @@ function forestProbe(){
       const k=j/4*3;
       if(pineMesh.tips[k+1]<5)tips.push([pineMesh.tips[k]+state[j],pineMesh.tips[k+1],pineMesh.tips[k+2]+state[j+1]]);
     }
+    if(snowView)return {gust:squall(t).speed/10,hits:[],rustle:state?Math.min(1,rustle*5/state.length):0,
+      powder:Math.min(1,snowView.activity/900)};
     gl.bindBuffer(gl.COPY_READ_BUFFER,particleSolver.audioSource);
     gl.getBufferSubData(gl.COPY_READ_BUFFER,0,samples);
     gl.bindBuffer(gl.COPY_READ_BUFFER,null);

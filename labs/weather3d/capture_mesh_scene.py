@@ -46,7 +46,8 @@ def main():
     ap.add_argument('--pressure-iterations',type=int,help='fixed-gain wind control, 16..512')
     ap.add_argument('--field-probe',action='store_true')
     ap.add_argument('--lightning', action='store_true', help='enable the standalone lightning demonstration')
-    ap.add_argument('--mode', choices=('storm','rain','drizzle'), default='storm')
+    ap.add_argument('--style',choices=('natural','anime','illustration'),default='natural')
+    ap.add_argument('--mode', choices=('storm','rain','drizzle','snow'), default='storm')
     ap.add_argument('--aim-x', type=float, default=.5)
     ap.add_argument('--aim-y', type=float, default=-.35)
     ap.add_argument('--drop-variety', type=float, default=1, help='visual per-drop variation, 0 to 1')
@@ -80,7 +81,7 @@ def main():
         ap.error('road material must contain color, normal and height')
     if boundary is not None and (not isinstance(boundary,list) or not boundary):
         ap.error('boundary must be a nonempty array of min/max boxes')
-    params = dict(windMode=args.wind_mode,lightning=1 if args.lightning else 0, mode=args.mode, mesh='voxel', occupancy='texture', showmesh=1, bg=args.background,
+    params = dict(style=args.style,windMode=args.wind_mode,lightning=1 if args.lightning else 0, mode=args.mode, mesh='voxel', occupancy='texture', showmesh=1, bg=args.background,
                   setback=args.setback,fov=args.fov, aimX=args.aim_x, aimY=args.aim_y,
                   dropVariety=args.drop_variety, micro=args.micro, subgrid=args.subgrid, grime=args.grime, farRain=args.far_rain,
                   lens=1 if args.lens=='on' else 0, lensDrops=args.lens_drops, lensFog=args.lens_fog,
@@ -165,7 +166,7 @@ def main():
                 if args.field_probe and frame % max(1,round(args.fps/4))==0:
                     probe.sample(page)
                 if frame%max(1,round(args.fps/2))==0 or frame+1==round(args.seconds*args.fps):
-                    budgets.append(page.evaluate('()=>pool?.setup?.budget()'))
+                    budgets.append(page.evaluate('()=>snowBudget()||pool?.setup?.budget()'))
                 if args.fragment_trace:
                     tracks.append(page.evaluate("""()=> (windModel.fragments?.snapshot().bodies??[]).map(p=>{
                       const clip=r=>vp[r]*p.x+vp[r+4]*p.y+vp[r+8]*p.z+vp[r+12];
@@ -189,7 +190,7 @@ def main():
                     audio.extend(base64.b64decode(pcm))
             if args.sound:
                 print('Sound:',page.evaluate('window.stats'),flush=True)
-            if args.lens == 'on' and args.lens_drops > 0:
+            if args.mode!='snow' and args.lens == 'on' and args.lens_drops > 0:
                 stats = page.evaluate('''()=>{const s=rainLensWater.state();return {time:s.time,
                   drops:s.drops.length,merges:s.merges,trails:s.trails.length,
                   events:s.events,film:s.film,pending:s.pending,evaporated:s.evaporated,expired:s.expired,discarded:s.discarded,
@@ -198,15 +199,15 @@ def main():
                 print('Lens surface:', stats, flush=True)
                 print('Glass contacts (s, px, px):',page.evaluate('''()=>[...rainLensHits.values()].flat()
                     .map(h=>[h.tick/stepHz,Math.round(h.x*H),Math.round((1-h.y)*H)])'''),flush=True)
-            print('Pollution (µg):', page.evaluate('rainPollutionUg()'), flush=True)
+            if args.mode!='snow':print('Pollution (µg):', page.evaluate('rainPollutionUg()'), flush=True)
             if args.field_probe:
                 probe.finish(page,args.output)
             if args.fragment_trace:
                 args.output.with_suffix('.tracks.json').write_text(json.dumps(dict(fps=args.fps,frames=tracks)))
             if budgets and budgets[0]:
-                print('Basin budget:',json.dumps(budgets),flush=True)
+                print('Snow budget:' if args.mode=='snow' else 'Basin budget:',json.dumps(budgets),flush=True)
             print('Fragments:',page.evaluate('windModel.fragments?.stats'),flush=True)
-            print('Water (mm³):', page.evaluate('rainWaterMM3()'), flush=True)
+            if args.mode!='snow':print('Water (mm³):', page.evaluate('rainWaterMM3()'), flush=True)
         finally:
             encoder.stdin.close()
             code = encoder.wait()

@@ -1,0 +1,131 @@
+'use strict';
+// Bridge the generic parcel model to the forest MAC solver and WebGL camera.
+function createSnowView({gpu,windModel,terrain,trunks,stepHz,options}){
+  const {gl,program,loc}=gpu,{fluid,branches}=windModel;
+  if(!fluid||!fluid.bounded)throw Error('Snow needs a bounded 3D wind field');
+  const width=128,height=96,dx=.125;
+  const config={width,height,dx,x0:-8,z0:1,terrain,
+    threshold:options('snowThreshold',.23,.05,1),erosion:options('snowErosion',.22,0,1),
+    baseDepth:options('snowDepth',.085,0,.45),count:Math.round(options('snowCount',17000,0,50000)),
+    blocked:(x,y,z)=>trunks.some(([a,b,h,r])=>y<h&&(x-a)**2+(z-b)**2<r*r)};
+  const grid={...fluid,origin:[-10,0,1]},initial=fluid.snapshot(),trees=branches?.snapshot();
+  const map=gl.createTexture(),data=new Float32Array(width*height*2);
+  gl.bindTexture(gl.TEXTURE_2D,map);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RG16F,width,height,0,gl.RG,gl.FLOAT,null);
+  for(const key of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,key,gl.LINEAR);
+  for(const key of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,key,gl.CLAMP_TO_EDGE);
+  const dust=gl.createTexture(),rho=new Float32Array(64*12*48);
+  gl.bindTexture(gl.TEXTURE_3D,dust);
+  gl.texStorage3D(gl.TEXTURE_3D,1,gl.R16F,64,12,48);
+  for(const key of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_3D,key,gl.LINEAR);
+  for(const key of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T,gl.TEXTURE_WRAP_R])gl.texParameteri(gl.TEXTURE_3D,key,gl.CLAMP_TO_EDGE);
+  function bindDust(p){
+    gl.activeTexture(gl.TEXTURE15);gl.bindTexture(gl.TEXTURE_3D,dust);
+    gl.uniform1i(loc(p,'snowDust'),15);gl.activeTexture(gl.TEXTURE0);
+  }
+  let tick,model;
+  function reset(){
+    fluid.restore(initial);if(trees)branches.restore(trees);
+    tick=-2*fluid.hz;model=snowTransport(config);
+  }
+  reset();
+  function seek(t){
+    const goal=Math.floor(t*fluid.hz+1e-7);
+    if(goal<tick)reset();
+    while(tick<goal){
+      tick++;windModel.driveWind(tick*stepHz/fluid.hz);branches?.step();
+      model.step(1/fluid.hz,tick/fluid.hz,snowWindSampler(grid,fluid.inspect(true)));
+    }
+    gl.disable(gl.RASTERIZER_DISCARD);gl.bindVertexArray(null);
+    // Trilinear splat of suspended mass (kg/m³), for optics only.
+    rho.fill(0);
+    for(const p of model.particles){
+      if(!p.drift||-p.y>=3)continue;
+      const x=(p.x+8)*4-.5,y=-p.y*4-.5,z=(p.z-1)*4-.5;
+      const i=Math.floor(x),j=Math.floor(y),k=Math.floor(z);
+      for(let a=i;a<=i+1;a++)for(let b=j;b<=j+1;b++)for(let c=k;c<=k+1;c++){
+        if(a<0||a>=64||b<0||b>=12||c<0||c>=48)continue;
+        rho[a+64*(b+12*c)]+=64*p.kg*(1-Math.abs(x-a))*(1-Math.abs(y-b))*(1-Math.abs(z-c));
+      }
+    }
+    gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_3D,dust);
+    gl.texSubImage3D(gl.TEXTURE_3D,0,0,0,0,64,12,48,gl.RED,gl.FLOAT,rho);
+    for(let i=0;i<terrain.length;i++){
+      data[2*i]=model.ground(i)-terrain[i];data[2*i+1]=terrain[i];
+    }
+    gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,map);
+    gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,width,height,gl.RG,gl.FLOAT,data);
+  }
+  const shader=program(`#version 300 es
+precision highp float;
+layout(location=0) in vec4 point;
+layout(location=1) in vec4 motion;
+uniform mat4 vp;
+uniform float focal;uniform vec2 halfSize;
+out vec4 shape;
+out float powder;
+void main(){
+  vec4 center=vp*vec4(point.xyz,1.);
+  gl_Position=center;
+  float z=max(.2,center.w);
+  vec4 prev=vp*vec4(point.xyz-motion.xyz*.009,1.);
+  vec2 slide=(center.xy/z-prev.xy/max(.2,prev.w))*halfSize;
+  float radius=clamp(point.w*focal/z,.57,4.);
+  float blur=.55+3.*(1.-smoothstep(1.,4.,z));
+  float r=radius+blur,trail=min(length(slide),10.);
+  float a=atan(slide.y,slide.x);
+  powder=motion.w;
+  r+=powder*3.;
+  float w=r+.5*trail;
+  gl_PointSize=2.*w;
+  shape=vec4(cos(a),sin(a),w/r,(.21+.79*radius/r)*r/w*smoothstep(.65,1.85,z)*exp(-z*.065));
+}`,`#version 300 es
+precision highp float;
+in vec4 shape;
+in float powder;
+out vec4 color;
+void main(){
+  vec2 p=(gl_PointCoord-.5)*vec2(2.,-2.);
+  vec2 q=vec2(dot(p,shape.xy),dot(p,vec2(-shape.y,shape.x))*shape.z);
+  float a=max(0.,1.-dot(q,q));
+  color=vec4(vec3(.78,.87,.99),a*a*shape.w*mix(.89,.17,powder));
+}`);
+  const vao=gl.createVertexArray(),buffer=gl.createBuffer();
+  let verts=new Float32Array(0);
+  function draw(vp,focal){
+    const n=model.particles.length;
+    if(verts.length<n*8)verts=new Float32Array((n+2048)*8);
+    let j=0;
+    for(const p of model.particles){
+      verts[j++]=p.x;verts[j++]=-p.y;verts[j++]=p.z;verts[j++]=p.radius;
+      verts[j++]=p.vx;verts[j++]=-p.vy;verts[j++]=p.vz;verts[j++]=+p.drift;
+    }
+    gl.bindVertexArray(vao);gl.useProgram(shader);
+    gl.uniformMatrix4fv(loc(shader,'vp'),false,vp);gl.uniform1f(loc(shader,'focal'),focal);gl.uniform2f(loc(shader,'halfSize'),gl.drawingBufferWidth*.5,gl.drawingBufferHeight*.5);
+    gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,verts.subarray(0,j),gl.DYNAMIC_DRAW);
+    for(let i=0;i<2;i++){gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,4,gl.FLOAT,false,32,i*16);}
+    gl.enable(gl.DEPTH_TEST);gl.depthMask(false);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
+    gl.drawArrays(gl.POINTS,0,n);gl.bindVertexArray(null);gl.disable(gl.BLEND);gl.disable(gl.DEPTH_TEST);gl.depthMask(true);
+  }
+  return {seek,draw,map,bindDust,budget:()=>model.budget(),get activity(){return model.activity;}};
+}
+const powderGLSL=`
+uniform highp sampler3D snowDust;
+vec3 throughSnow(vec3 scene,vec3 origin,vec3 ray,float depth){
+  // Integrate only through the portion of the ray inside the powder volume.
+  vec3 inv=1./(ray+vec3(1.e-7));
+  vec3 a=(vec3(-8.,0.,1.)-origin)*inv,b=(vec3(8.,3.,13.)-origin)*inv;
+  vec3 lo=min(a,b),hi=max(a,b);
+  float t=max(.0,max(lo.x,max(lo.y,lo.z)));
+  float end=min(depth,min(hi.x,min(hi.y,hi.z)));
+  if(t>=end)return scene;
+  float dt=(end-t)/24.,tau=0.;
+  for(int k=0;k<24;k++){
+    vec3 p=origin+(t+(float(k)+.5)*dt)*ray;
+    vec3 uv=(p-vec3(-8.,0.,1.))/vec3(16.,3.,12.);
+    vec2 edge=min(uv.xz,1.-uv.xz);
+    float windowWeight=smoothstep(.0,.14,edge.x)*smoothstep(.0,.23,edge.y);
+    tau+=textureLod(snowDust,uv,0.).r*windowWeight;
+  }
+  return mix(scene,vec3(.61,.72,.84),.72*(1.-exp(-tau*dt*2.2)));
+}`;

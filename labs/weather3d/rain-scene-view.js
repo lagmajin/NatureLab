@@ -1,6 +1,6 @@
 // Optional diagnostic rendering of the same world-space triangle soup used by
 // the wind and rain boundary. This is not a replacement for scene materials.
-function createRainSceneView(gl, program, meshes, targets, {surfaceGLSL='',mist=null,lightning=null,micro=0,curtainGLSL='',bindDensity=null,treeFlow="",bindTree=null,waterLevel=null,soil=null}={}) {
+function createRainSceneView(gl, program, meshes, targets, {surfaceGLSL='',mist=null,lightning=null,micro=0,curtainGLSL='',bindDensity=null,treeFlow="",bindTree=null,waterLevel=null,snowMode=false,bindDust=null,soil=null}={}) {
   if (!meshes?.length) return null;
   const vertex = `#version 300 es
 precision highp float;
@@ -102,6 +102,11 @@ void main(){
     float spec=pow(nh,mix(96.,8.,rough))*(.08+.30*metal)/(1.+.08*dot(delta,delta));
     scene+=vec3(1.,.74,.48)*spec;
   }
+  ${snowMode?`
+  float frost=smoothstep(.18,.81,n.y+.52*(smoothNoise(world*14.)-.5));
+  scene=mix(scene*vec3(1.4,1.62,1.85),vec3(.34,.42,.52),frost*.84);
+  scene=mix(scene,vec3(.35,.43,.55),1.-exp(-.037*length(world-camera)));
+  `:''}
   float distanceToEye=length(world-camera);
   if(microStrength>0. && distanceToEye>0.001){
     vec3 ray=(world-camera)/distanceToEye, inScatter=vec3(0.);
@@ -140,6 +145,7 @@ void main(){
   float haze=1.-exp(-.019*distanceToEye);
   scene=mix(scene*(1.-.36*contact),vec3(.071,.104,.14),haze*(1.-.35*contact));
   scene+=haze*flashScatter(.5*(camera+world),normalize(world-camera))*.24;`:''}
+  ${snowMode?'scene=throughSnow(scene,camera,normalize(world-camera),distanceToEye);':''}
   color=vec4(${mist?'throughMist(scene,camera,normalize(world-camera),distanceToEye)':'scene'},1.);
   depth=vec4(distanceToEye,0.,0.,1.);
 }`;
@@ -256,6 +262,7 @@ void main(){
         gl.uniform1i(gl.getUniformLocation(p,'waterLevel'),15);
       }
     }
+    if(bindDust)bindDust(p);
     if(bindTree)bindTree(p);
     if(bindDensity)bindDensity(p,time);
     for(const entry of entries){
