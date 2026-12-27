@@ -48,6 +48,9 @@ def main():
     ap.add_argument('--field-probe',action='store_true')
     ap.add_argument('--lightning', action='store_true', help='enable the standalone lightning demonstration')
     ap.add_argument('--tree-model',choices=['legacy','beam','aero','fir'],default='fir')
+    ap.add_argument('--snow-fetch',type=float,default=48)
+    ap.add_argument('--snow-rebound',type=int,choices=[0,1],default=1)
+    ap.add_argument('--snow-mixing',type=int,choices=[0,1],default=1)
     ap.add_argument('--powder',type=int,choices=[0,1],default=1)
     ap.add_argument('--snow-temp', type=float, default=-2)
     ap.add_argument('--snow-wet', type=float, default=.2)
@@ -86,7 +89,7 @@ def main():
         ap.error('road material must contain color, normal and height')
     if boundary is not None and (not isinstance(boundary,list) or not boundary):
         ap.error('boundary must be a nonempty array of min/max boxes')
-    params = dict(powder=args.powder,treeModel=args.tree_model,snowTemp=args.snow_temp,snowWet=args.snow_wet,style=args.style,windMode=args.wind_mode,lightning=1 if args.lightning else 0, mode=args.mode, mesh='voxel', occupancy='texture', showmesh=1, bg=args.background,
+    params = dict(snowFetch=args.snow_fetch,snowRebound=args.snow_rebound,snowMixing=args.snow_mixing,powder=args.powder,treeModel=args.tree_model,snowTemp=args.snow_temp,snowWet=args.snow_wet,style=args.style,windMode=args.wind_mode,lightning=1 if args.lightning else 0, mode=args.mode, mesh='voxel', occupancy='texture', showmesh=1, bg=args.background,
                   setback=args.setback,fov=args.fov, aimX=args.aim_x, aimY=args.aim_y,
                   dropVariety=args.drop_variety, micro=args.micro, subgrid=args.subgrid, grime=args.grime, farRain=args.far_rain,
                   lens=1 if args.lens=='on' else 0, lensDrops=args.lens_drops, lensFog=args.lens_fog,

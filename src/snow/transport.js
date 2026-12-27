@@ -21,12 +21,17 @@ function snowWindSampler({dims,spacing,origin},data){
 // world Y is up, whereas stepSnowflake uses positive Y down.
 function snowTransport({terrain,width,height,dx,x0,z0,top=9,seed=721,count=17000,
   density=115,baseDepth=.085,threshold=.23,roughness=.002,erosion=.22,parcelKg=.00016,
-  powder=true,wetness=0,canopy=null,blocked=()=>false}){
+  powder=true,wetness=0,canopy=null,rebound=false,mixing=false,chunkKg=.0002,exportGrain=null,blocked=()=>false}){
   const rand=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);
   const start=threshold+(powder ? .33*wetness:0);
   const area=dx*dx,pack=Float64Array.from(terrain,()=>baseDepth*density*area);
   const particles=[],v=[0,0,0],sizeX=width*dx,sizeZ=height*dx;
   const drops=[],liquid=new Float64Array(pack.length);
+  let incoming=0,bounces=0,reboundKg=0,exported=0;
+  function admit(p){
+    if(!p.grain||p.x<x0||p.x>=x0+sizeX||p.z<z0||p.z>=z0+sizeZ)return false;
+    particles.push(p);input+=p.kg;incoming+=p.kg;return true;
+  }
   let liquidOut=0,fineLift=0;
   let input=0,out=0,lift=0,settled=0,returned=0,peak=0,activity=0;
   const ground=i=>terrain[i]+pack[i]/(density*area);
@@ -73,11 +78,17 @@ function snowTransport({terrain,width,height,dx,x0,z0,top=9,seed=721,count=17000
       if(p.grain){
         // Relative slip relaxation. Decaying correlated vertical turbulence
         // represents unresolved eddies. Gravity sets terminal slip.
-        const decay=Math.exp(-dt/.095);
+        const oldCell=Math.floor((oldX-x0)/dx)+width*Math.floor((oldZ-z0)/dx);
+        const alt=Math.max(.01,oldY-ground(oldCell));
         const u=.4*Math.hypot(v[0],v[2])/Math.log(.5/roughness);
+        // Correlated fluctuations: sigma^2 T ~ kappa u* z, plus gradient drift.
+        const layer=Math.min(2,alt+.045);
+        const T=mixing?Math.min(.7,.4*layer/(1.18**2*Math.max(.03,u))):.095;
+        const decay=Math.exp(-dt/T);
+        const drift=mixing&&layer<2&&T<.7 ? .4*u:0;
         p.eddy=decay*p.eddy+Math.sqrt(1-decay*decay)*u*1.18*(rand()-.5)*Math.sqrt(12);
         const tau=p.fall/9.81,g=-Math.expm1(-dt/tau);
-        const x=v[0],y=p.fall-v[1]-p.eddy,z=v[2];
+        const x=v[0],y=p.fall-v[1]-p.eddy-drift,z=v[2];
         p.x+=x*dt-(x-p.vx)*tau*g;p.y+=y*dt-(y-p.vy)*tau*g;p.z+=z*dt-(z-p.vz)*tau*g;
         p.vx+=(x-p.vx)*g;p.vy+=(y-p.vy)*g;p.vz+=(z-p.vz)*g;
       }else stepSnowflake(p,dt,t,p.fall,p.phase,v[0],-v[1],v[2]);
@@ -86,6 +97,7 @@ function snowTransport({terrain,width,height,dx,x0,z0,top=9,seed=721,count=17000
       const i=x+width*z;
       if(x<0||x>=width||z<0||z>=height||-p.y>top+.1){
         out+=p.kg;
+        if(p.grain&&exportGrain&&exportGrain(p))exported+=p.kg;
         // Replenish the upwind boundary with a fresh cohort.
         if(!p.drift){
           input+=p.kg;
@@ -96,13 +108,25 @@ function snowTransport({terrain,width,height,dx,x0,z0,top=9,seed=721,count=17000
       }else if(canopy&&t>=(p.freeUntil??-Infinity)&&canopy.intercept(p,oldX,oldY,oldZ,rand)){
         if(!p.drift)feed(false);
       }else if(-p.y<=ground(i)){
+        if(rebound&&p.grain&&p.vy>0){
+          const speed=Math.hypot(p.vx,p.vy,p.vz);
+          // Redirect part of the incident energy without duplicating mass.
+          if(speed>.65&&rand()<(1-.82*wetness)*.78*(-Math.expm1(-speed/2))){
+            const retain=(.34+.34*rand())*(1-.4*wetness);
+            const angle=.16+.45*rand(),horizontal=Math.hypot(p.vx,p.vz);
+            const gain=speed*retain*Math.cos(angle)/Math.max(1e-6,horizontal);
+            p.vx*=gain;p.vz*=gain;p.vy=-speed*retain*Math.sin(angle);
+            p.y=-ground(i)-p.radius;p.eddy*=.3;
+            bounces++;reboundKg+=p.kg;airborne++;continue;
+          }
+        }
         pack[i]+=p.kg;settled+=p.kg;
         if(p.drift)returned+=p.kg;else feed(false);
       }else{if(p.drift)airborne++;continue;}
       const last=particles.pop();if(j<particles.length)particles[j]=last;
     }
     // Log profile at 0.5 m is an effective shear proxy in a canopy.
-    const shear=.4/Math.log(.5/roughness),chunk=powder ? .0002:.0016;
+    const shear=.4/Math.log(.5/roughness),chunk=powder ? chunkKg:.0016;
     for(let i=0;i<pack.length;i++){
       const x=x0+(i%width+.5)*dx,z=z0+(Math.floor(i/width)+.5)*dx;
       wind(x,ground(i)+.5,z,v);
@@ -139,8 +163,50 @@ function snowTransport({terrain,width,height,dx,x0,z0,top=9,seed=721,count=17000
     const wet=(branch.filmKg||0)+dropKg+waterKg+liquidOut;
 
     const highKg=particles.reduce((s,p)=>s+(p.drift&&p.freeUntil===undefined&&-p.y>ground(Math.floor((p.x-x0)/dx)+width*Math.floor((p.z-z0)/dx))+.25?p.kg:0),0);
-    return {...branch,fineLift,highKg,saltationThreshold:start,dropKg,waterKg,liquidOut,phaseResidualKg:(branch.melted||0)-wet,initial,input,out,air,groundKg,lift,settled,returned,peak,activity,gainMM:gain*1000,lossMM:loss*1000,
+    return {...branch,incoming,exported,bounces,reboundKg,fineLift,highKg,saltationThreshold:start,dropKg,waterKg,liquidOut,phaseResidualKg:(branch.melted||0)-wet,initial,input,out,air,groundKg,lift,settled,returned,peak,activity,gainMM:gain*1000,lossMM:loss*1000,
       residualKg:initial+input-out-air-groundKg-branch.branchKg-wet};
   }
-  return {particles,drops,liquid,step,budget,ground,get activity(){return activity;}};
+  return {particles,drops,liquid,admit,step,budget,ground,get activity(){return activity;}};
+}
+
+// Open upstream strip; the high resolution measurement domain stays unchanged.
+function snowFetch(config,fetch=48,side=1){
+  const forest=snowTransport(config);
+  if(config.powder===false||fetch<=0)return forest;
+  const {x0,z0,width,height,dx,baseDepth=.085,roughness=.002}=config;
+  const edge=x0+(side>0?width*dx:0),span=height*dx;
+  const cell=4*dx,nx=Math.round(fetch/cell),nz=height/4;
+  if(!nx)return forest;
+  if(!Number.isInteger(nz))throw Error('fetch grid must tile the inlet');
+  const samples=Array.from({length:nz},()=>[0,0,0]);
+  const strip=snowTransport({...config,count:0,canopy:null,blocked:()=>false,
+    terrain:new Float64Array(nx*nz),width:nx,height:nz,dx:cell,
+    x0:side>0?edge:edge-nx*cell,seed:19727,chunkKg:.0008,
+    exportGrain(p){
+      if((p.x-edge)*side>=0||p.z<z0||p.z>=z0+span||-p.y>(config.top??9)+.1)return false;
+      const i=Math.floor((p.x-x0)/dx)+width*Math.floor((p.z-z0)/dx);
+      p.y-=forest.ground(i)-baseDepth;
+      return forest.admit(p);
+    }});
+  function upstream(x,y,z,v){
+    const speed=samples[Math.min(nz-1,Math.max(0,Math.floor((z-z0)/cell)))];
+    const scale=Math.log(Math.max(1,(y-baseDepth)/roughness))/Math.log(.5/roughness);
+    v[0]=speed[0]*scale;v[1]=0;v[2]=speed[2]*scale;
+  }
+  function step(dt,t,wind,pose){
+    for(let j=0;j<nz;j++)wind(edge,.5+baseDepth,z0+(j+.5)*cell,samples[j]);
+    forest.step(dt,t,wind,pose);
+    strip.step(dt,t,upstream);
+  }
+  function budget(){
+    const a=forest.budget(),b=strip.budget();
+    const transferError=a.incoming-b.exported;
+    const totalInitial=a.initial+b.initial,externalInput=a.input-a.incoming;
+    const externalOut=a.out+a.liquidOut+b.out-b.exported;
+    const stored=a.air+a.groundKg+a.branchKg+(a.filmKg||0)+a.dropKg+a.waterKg+b.air+b.groundKg;
+    return {...a,forestResidualKg:a.residualKg,fetchResidualKg:b.residualKg,transferError,
+      fetchLift:b.lift,fetchBounces:b.bounces,totalInitial,externalInput,externalOut,stored,
+      residualKg:totalInitial+externalInput-externalOut-stored};
+  }
+  return {...forest,step,budget,get activity(){return forest.activity;}};
 }

@@ -5,7 +5,8 @@ function createSnowView({gpu,shoots=[],windModel,terrain,trunks,stepHz,options})
   if(!fluid||!fluid.bounded)throw Error('Snow needs a bounded 3D wind field');
   const width=128,height=96,dx=.125;
   const powder=options('powder',1,0,1)>0;
-  const config={powder,wetness:options('snowWet',.2,0,1),width,height,dx,x0:-8,z0:1,terrain,
+  const fetch=options('snowFetch',48,0,192);
+  const config={rebound:!!options('snowRebound',1,0,1),mixing:!!options('snowMixing',1,0,1),powder,wetness:options('snowWet',.2,0,1),width,height,dx,x0:-8,z0:1,terrain,
     threshold:options('snowThreshold',.23,.05,1),erosion:options('snowErosion',.22,0,1),
     baseDepth:options('snowDepth',.085,0,.45),count:Math.round(options('snowCount',17000,0,50000)),
     blocked:(x,y,z)=>trunks.some(([a,b,h,r])=>y<h&&(x-a)**2+(z-b)**2<r*r)};
@@ -36,7 +37,7 @@ function createSnowView({gpu,shoots=[],windModel,terrain,trunks,stepHz,options})
   function reset(){
     fluid.restore(initial);if(trees)branches.restore(trees);
     tick=-2*fluid.hz;config.canopy=canopy=branches&&shoots.length?createCanopySnow(shoots,options('branchSnow',.21,0,1),{tempC:options('snowTemp',-2,-40,8),wetness:options('snowWet',.2,0,1)}):null;
-    model=snowTransport(config);probe=driftProbe(config);
+    model=snowFetch(config,fetch);probe=driftProbe(config);
   }
   reset();
   function seek(t){

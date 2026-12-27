@@ -79,3 +79,11 @@ node tools/check_fir.cjs で同じ 6 本を比較。1.3 m 以上の 3 本で平�
 node tools/check_drift.cjs で平坦面の感度試験。風速は初期雪面の 0.5 m 上で指定、対数分布、平均鉛直風ゼロ、6 秒助走、8 秒集計。14 m/s では 16 m から 64 m に吹走距離を延ばすと 1 m の濃度は 0.026 から 0.828 g/m³ へ増える。5 cm では両方 480 g/m³ を超える。風速を上げても濃度の鉛直分布が一致するとは限らない。
 
 node tools/check_moore.cjs [出力.json] で [Moore (2002) 表 4.1、4.2](https://www.academia.edu/128924257/Mechanical_behavior_of_coniferous_trees_subjected_to_wind_loading) のオレゴン州の別個体 2 本、横方向の測定がある 21 枝と比較。切り枝試験に合わせ取付点を固定し、基部径が最も近いモデル枝を選ぶ。物性・形状・減衰の再調整は行わない。個別の枝長や葉量は一致せず、21 件に対して異なるモデル枝は 11 本。平均絶対誤差 0.425 Hz、二乗平均平方根誤差 0.503 Hz。長さで選んだ前節の試験とは別条件。
+
+## 上流域・再跳躍・鉛直混合
+
+--snow-fetch 48 で森の +X 側に 48 m × 12 m の雪面を追加し、風下側の 16 m × 12 m を引き続き測る。上流では地表格子 0.5 m、代表粒子 0.8 g。境界の高さ 0.5 m の風から対数則で水平風を推定し、平均鉛直風はゼロ。森では従来の 3D 風を使う。雪粒子は上流から森へだけ引き渡し、逆流は開放境界として扱う。外端に発達済みの地吹雪を与える条件ではない。
+
+--snow-rebound 1 は衝突速度と湿り具合で跳ね返る確率を変える。粒子の質量を保ち、入射速度の一部を確率的な角度で上向きに変える。[雪粒の跳躍実験](https://www.cambridge.org/core/journals/annals-of-glaciology/article/measurements-and-numerical-simulations-of-snowparticle-saltation/4A5F6D282E49F4D0980376CE5F4029A6)を参考にした近似で、係数や分布は未校正。衝突による別の粒の放出は含めない。--snow-mixing 1 は旧来の固定相関時間に代えて、高さに応じて相関時間を変え、鉛直拡散係数を 0.4 u* z に近似する。地面近傍には長さの下限を加え、上限を設けた。拡散係数の勾配を近似したドリフトも加える。三つの引数を 0 にすると以前の挙動に戻る。
+
+node tools/check_fetch.cjs で固定区間の平坦面試験。風速の境界条件は check_drift.cjs と同様。森の動画では助走込みで質量を集計し、濃度は助走後の 240 ステップを平均する。totalInitial + externalInput − externalOut − stored が全残差。incoming は上流から森への内部移送で、bounces と reboundKg は繰り返しを含む。雪の再飛散による風の減速や飽和流量は未実装。強風下では特に低層の過大濃度に注意。
