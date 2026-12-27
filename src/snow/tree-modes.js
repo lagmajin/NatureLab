@@ -33,18 +33,69 @@ function pineBranch(L,twigs,r=pineRadius(L)){
 // share an arrowhead mass matrix. Eliminate branch velocities first.
 // Torsion of a tapered circular shaft. Lateral twig offsets provide both
 // inertia and a moment arm for distributed leaf drag.
+// Spatz et al. (2007), figs 2–4. z is distance from the tip divided by L.
+// Stop at the terminal shoot instead of extending a singular power law to zero.
+// Outside the measured 1.47 m taper range blend to the separate
+// 2 m / 4 kg reference load. Compliance scales as r^-4.
+function firBase(L){
+  const t=Math.max(0,Math.min(1,(L-1.47)/.53));
+  return pineRadius(L)*(1+.0943*t*t*(3-2*t));
+}
+function firRadius(r,u){return r*Math.max(.055,1-u)**.716;}
+function firBranch(L,twigs,r=firBase(L),profile=true,redistribute=true){
+  const ref=pineBranch(L,twigs,r),N=64,h=L/N;
+  const gamma=-.457*Math.min(1.37,Math.max(.23,L))-.848;
+  const weights=[],compliance=[],mu=[];
+  for(let i=0;i<N;i++){
+    const x=(i+.5)/N,z=Math.max(.055,1-x);
+    const radius=profile?firRadius(r,x):r*(1-.7*x);
+    const E=2.4e9;
+    compliance.push(4*h/(E*Math.PI*radius**4));
+    weights.push(z**(2*.716+gamma));
+    mu.push(Math.PI*radius*radius*720*h);
+  }
+  const sum=a=>a.reduce((x,y)=>x+y,0);
+  const total=sum(weights);
+  if(redistribute){
+    for(let i=0;i<N;i++)mu[i]=ref.mass*weights[i]/total;
+  }else{
+    for(const [u,len] of twigs)mu[Math.min(N-1,Math.floor(u*N))]+=len*(.15+720*Math.PI*.000039/3);
+    const scale=ref.mass/sum(mu);
+    for(let i=0;i<N;i++)mu[i]*=scale;
+  }
+  // Inverse iteration. Backward shear/moment sweep, forward curvature sweep.
+  let phi=weights.map((_,i)=>(i+.5)/N),lambda;
+  for(let n=0;n<12;n++){
+    let shear=0,moment=0,angle=0,y=0;
+    const bend=[];
+    for(let i=N-1;i>=0;i--){
+      bend[i]=moment*compliance[i];
+      shear+=mu[i]*phi[i];moment+=h*shear;
+    }
+    for(let i=0;i<N;i++){
+      phi[i]=y+.5*h*angle+.125*h*bend[i];
+      y+=h*(angle+.5*bend[i]);angle+=bend[i];
+    }
+    lambda=1/y;
+    phi=phi.map(v=>v*lambda);
+  }
+  const shape=u=>u>=1?1:phi[Math.max(0,Math.floor(u*N))];
+  const m1=sum(mu.map((m,i)=>m*phi[i])),m2=sum(mu.map((m,i)=>m*phi[i]**2));
+  return {k:m2*lambda,mass:ref.mass,m1,m2,s1:m1/ref.mass,s2:m2/ref.mass,shape,
+    tipShare:sum(mu.slice(48))/ref.mass};
+}
 function pineTorsion(s,twigs){
   const axis=s.end.map((v,i)=>(v-s.start[i])/s.length);
   let stiffness=0,inertia=0,y=0,z=0,w=0;
   for(let i=0;i<48;i++){
-    const r=s.radius*(1-.7*(i+.5)/48);
+    const r=s.measured?firRadius(s.radius,(i+.5)/48):s.radius*(1-.7*(i+.5)/48);
     // Linear twist mode phi=x/L gives k = integral GJ (phi prime)^2 dx.
     stiffness+=1.6e8*Math.PI*r**4/(2*48*s.length);
   }
   for(const q of twigs){
     const d=q.end.map((v,i)=>v-q.start[i]);
     const u=.65*(axis[0]*d[2]-axis[2]*d[0]),v=.65*d[1];
-    const a=Math.hypot(...d)*q.f;
+    const a=(q.areaWeight??Math.hypot(...d))*q.f;
     inertia+=.16*a*q.f*(u*u+v*v);
     y+=a*v;z+=a*u;w+=a;
   }

@@ -29,3 +29,20 @@ const gust=trial(8);
 assert.deepEqual(gust,trial(8));
 assert(gust.lift>0&&gust.returned>0&&gust.gainMM>0&&gust.lossMM<0&&gust.lossMM>=-80);
 console.log(gust);
+
+function powderTrial(wetness){
+  const m=snowTransport({terrain:new Float32Array(32*32),width:32,height:32,
+    x0:-2,z0:0,dx:.125,top:3,wetness,count:0});
+  let high=0;
+  for(let i=0;i<150;i++){
+    m.step(1/30,i/30,(x,y,z,v)=>{v[0]=i<90?5:0;v[1]=v[2]=0;});
+    const b=m.budget();
+    assert(Math.abs(b.residualKg)<1e-7);
+    high=Math.max(high,b.highKg);
+    assert(m.particles.every(p=>p.grain>0&&p.fall>0&&Number.isFinite(p.y)));
+  }
+  return {...m.budget(),high};
+}
+const dry=powderTrial(0),wet=powderTrial(.7);
+assert(dry.lift>0&&dry.fineLift>0&&dry.high>0&&wet.lift===0);
+console.log('5m/s dry vs wet lift kg',dry.lift,wet.lift);

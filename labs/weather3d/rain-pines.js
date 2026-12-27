@@ -4,7 +4,7 @@ const pineRoots=[[-3.15,4.7,9,.19],[4.65,6,10,.24],[-2.75,7.35,11,.22],[1.35,7.1
 function pineBlocks(){
   return pineRoots.map(([x,z,h])=>({trunk:true,min:[x,0,z],max:[x+.001,h,z+.001]}));
 }
-function rainPines(beamMode=true){
+function rainPines(beamMode=true,measured=false){
   const needles=[],shoots=[],positions=[],colors=[],flex=[],tips=pineRoots.flatMap(([x,z,h])=>[x,.72*h,z]);
   let tree=-1,anchor=-1;
   let seed=852;
@@ -55,11 +55,20 @@ function rainPines(beamMode=true){
       const start=trunk(y),tip=add(start,dir,l),soft=.5+rand()*.55;
       anchor=y;tips.push(...tip);
       const joint={tree,id:tips.length/3-1,y};
-      const length=l*Math.hypot(...dir),r=pineRadius(length),twigs=[];
+      const length=l*Math.hypot(...dir),r=measured?firBase(length):pineRadius(length),twigs=[];
       const scale=beamMode?1:soft;
-      const main={...joint,start,end:tip,f:0,g:scale,radius:r,length};
+      const main={...joint,start,end:tip,f:0,g:scale,radius:r,length,measured};
       shoots.push(main);
-      limb(start,tip,r,.30*r,0,scale,5);
+      if(measured){
+        const saved=seed;
+        for(let k=0;k<8;k++){
+          const a=k/8,b=(k+1)/8;
+          limb(add(start,dir,l*a),add(start,dir,l*b),firRadius(r,a),firRadius(r,b),a,b,5);
+        }
+        seed=saved;
+      }
+      if(!measured)limb(start,tip,r,.30*r,0,scale,5);
+      else for(let n=0;n<5;n++)rand();
       for(let i=0;i<18;i++){
         const t=.15+.84*rand(),base=add(start,dir,l*t),f=t*scale;
         const end=add(add(base,side,(i%2?1:-1)*(.14+rand()*.42)*(1.3-t)),dir,.23);
@@ -74,7 +83,17 @@ function rainPines(beamMode=true){
           tri(p,add(p,side,.027),q,[b*.66,b,b*.78],w,w,w+.09,true);
         }
       }
-      if(beamMode)main.beam=pineBranch(length,twigs,r);
+      if(beamMode)main.beam=measured?firBranch(length,twigs,r):pineBranch(length,twigs,r);
+      if(measured){
+        const children=shoots.slice(-18).sort((a,b)=>a.f-b.f);
+        const exponent=.584-.457*Math.min(1.37,length);
+        const weights=children.map((q,i)=>{
+          const lo=i?(children[i-1].f+q.f)/2:0,hi=i<17?(children[i+1].f+q.f)/2:1;
+          return (hi-lo)*Math.max(.055,1-q.f)**exponent;
+        });
+        const factor=twigs.reduce((a,b)=>a+b[1],0)/weights.reduce((a,b)=>a+b,0);
+        children.forEach((q,i)=>q.areaWeight=weights[i]*factor);
+      }
     }
   }
   return {positions,colors,flex,tips,shoots,needles};

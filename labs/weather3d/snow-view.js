@@ -4,7 +4,8 @@ function createSnowView({gpu,shoots=[],windModel,terrain,trunks,stepHz,options})
   const {gl,program,loc}=gpu,{fluid,branches}=windModel;
   if(!fluid||!fluid.bounded)throw Error('Snow needs a bounded 3D wind field');
   const width=128,height=96,dx=.125;
-  const config={width,height,dx,x0:-8,z0:1,terrain,
+  const powder=options('powder',1,0,1)>0;
+  const config={powder,wetness:options('snowWet',.2,0,1),width,height,dx,x0:-8,z0:1,terrain,
     threshold:options('snowThreshold',.23,.05,1),erosion:options('snowErosion',.22,0,1),
     baseDepth:options('snowDepth',.085,0,.45),count:Math.round(options('snowCount',17000,0,50000)),
     blocked:(x,y,z)=>trunks.some(([a,b,h,r])=>y<h&&(x-a)**2+(z-b)**2<r*r)};
@@ -14,9 +15,10 @@ function createSnowView({gpu,shoots=[],windModel,terrain,trunks,stepHz,options})
   gl.texImage2D(gl.TEXTURE_2D,0,gl.RG16F,width,height,0,gl.RG,gl.FLOAT,null);
   for(const key of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,key,gl.LINEAR);
   for(const key of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,key,gl.CLAMP_TO_EDGE);
-  const dust=gl.createTexture(),rho=new Float32Array(64*12*48);
+  const dust=gl.createTexture(),rho=new Float32Array(64*48*48);
+  const scratch=new Float32Array(rho.length);
   gl.bindTexture(gl.TEXTURE_3D,dust);
-  gl.texStorage3D(gl.TEXTURE_3D,1,gl.R16F,64,12,48);
+  gl.texStorage3D(gl.TEXTURE_3D,1,gl.R16F,64,48,48);
   for(const key of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_3D,key,gl.LINEAR);
   for(const key of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T,gl.TEXTURE_WRAP_R])gl.texParameteri(gl.TEXTURE_3D,key,gl.CLAMP_TO_EDGE);
   function bindDust(p){
@@ -59,19 +61,33 @@ function createSnowView({gpu,shoots=[],windModel,terrain,trunks,stepHz,options})
       gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,pose.length/4,5,gl.RGBA,gl.FLOAT,loads);
     }
     gl.disable(gl.RASTERIZER_DISCARD);gl.bindVertexArray(null);
-    // Trilinear splat of suspended mass (kg/m³), for optics only.
+    // Extinction cross section per volume. Qext ~ 2 for large grains.
+    // Coarse shed clumps are resolved by the point pass, never as fog.
     rho.fill(0);
     for(const p of model.particles){
-      if(!p.drift||-p.y>=3)continue;
-      const x=(p.x+8)*4-.5,y=-p.y*4-.5,z=(p.z-1)*4-.5;
+      if(!p.drift||-p.y>=3||(powder&&!p.grain))continue;
+      const sigma=powder?3/(917*p.grain):2.2;
+      const x=(p.x+8)*4-.5,y=-p.y*16-.5,z=(p.z-1)*4-.5;
       const i=Math.floor(x),j=Math.floor(y),k=Math.floor(z);
       for(let a=i;a<=i+1;a++)for(let b=j;b<=j+1;b++)for(let c=k;c<=k+1;c++){
-        if(a<0||a>=64||b<0||b>=12||c<0||c>=48)continue;
-        rho[a+64*(b+12*c)]+=64*p.kg*(1-Math.abs(x-a))*(1-Math.abs(y-b))*(1-Math.abs(z-c));
+        if(a<0||a>=64||b<0||b>=48||c<0||c>=48)continue;
+        rho[a+64*(b+48*c)]+=256*sigma*p.kg*(1-Math.abs(x-a))*(1-Math.abs(y-b))*(1-Math.abs(z-c));
+      }
+    }
+    if(powder){
+      // One diffusion step per horizontal axis with no-flux edges. Filter
+      // only the optical estimate; never feed blurred mass back to transport.
+      for(let i=0;i<rho.length;i++){
+        const x=i%64;
+        scratch[i]=.5*rho[i]+.25*(rho[x?i-1:i]+rho[x===63?i:i+1]);
+      }
+      const stride=64*48;
+      for(let i=0;i<rho.length;i++){
+        rho[i]=.5*scratch[i]+.25*(scratch[i<stride?i:i-stride]+scratch[i>=rho.length-stride?i:i+stride]);
       }
     }
     gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_3D,dust);
-    gl.texSubImage3D(gl.TEXTURE_3D,0,0,0,0,64,12,48,gl.RED,gl.FLOAT,rho);
+    gl.texSubImage3D(gl.TEXTURE_3D,0,0,0,0,64,48,48,gl.RED,gl.FLOAT,rho);
     for(let i=0;i<terrain.length;i++){
       data[2*i]=model.ground(i)-terrain[i];data[2*i+1]=terrain[i];
     }
@@ -133,6 +149,7 @@ void main(){
     if(verts.length<n*12)verts=new Float32Array((n+2048)*12);
     let j=0;
     for(const group of [model.particles,model.drops])for(const p of group){
+      if(p.grain)continue;
       verts[j++]=p.x;verts[j++]=-p.y;verts[j++]=p.z;verts[j++]=p.radius;
       verts[j++]=p.vx;verts[j++]=-p.vy;verts[j++]=p.vz;verts[j++]=p.liquid?-1:p.freeUntil!==undefined?.28:+p.drift;
       verts[j++]=p.px??p.x;verts[j++]=p.py??-p.y;verts[j++]=p.pz??p.z;
@@ -140,6 +157,7 @@ void main(){
       p.px=p.x;p.py=-p.y;p.pz=p.z;
       p.trackID??=1+(serial++%2047);
     }
+    const visible=j/12;
     gl.bindVertexArray(vao);gl.useProgram(shader);
     gl.uniformMatrix4fv(loc(shader,'oldVP'),false,oldVP||vp);
     oldVP=new Float32Array(vp);
@@ -148,14 +166,14 @@ void main(){
     gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,verts.subarray(0,j),gl.DYNAMIC_DRAW);
     for(let i=0;i<3;i++){gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,4,gl.FLOAT,false,48,i*16);}
     gl.enable(gl.DEPTH_TEST);gl.depthMask(false);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
-    gl.drawArrays(gl.POINTS,0,n);
+    gl.drawArrays(gl.POINTS,0,visible);
     if(velocity){
       // Keep the opaque scene depth test, but never blend identifiers or motion.
       gl.disable(gl.BLEND);
       gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,velocity.tex,0);
       gl.clearBufferfv(gl.COLOR,0,new Float32Array(4));
       gl.uniform1i(loc(shader,'vectors'),1);
-      gl.drawArrays(gl.POINTS,0,n);
+      gl.drawArrays(gl.POINTS,0,visible);
       gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,main.tex,0);
     }
     gl.bindVertexArray(null);gl.disable(gl.BLEND);gl.disable(gl.DEPTH_TEST);gl.depthMask(true);
@@ -172,13 +190,13 @@ vec3 throughSnow(vec3 scene,vec3 origin,vec3 ray,float depth){
   float t=max(.0,max(lo.x,max(lo.y,lo.z)));
   float end=min(depth,min(hi.x,min(hi.y,hi.z)));
   if(t>=end)return scene;
-  float dt=(end-t)/24.,tau=0.;
-  for(int k=0;k<24;k++){
+  float dt=(end-t)/48.,tau=0.;
+  for(int k=0;k<48;k++){
     vec3 p=origin+(t+(float(k)+.5)*dt)*ray;
     vec3 uv=(p-vec3(-8.,0.,1.))/vec3(16.,3.,12.);
     vec2 edge=min(uv.xz,1.-uv.xz);
     float windowWeight=smoothstep(.0,.14,edge.x)*smoothstep(.0,.23,edge.y);
     tau+=textureLod(snowDust,uv,0.).r*windowWeight;
   }
-  return mix(scene,vec3(.61,.72,.84),.72*(1.-exp(-tau*dt*2.2)));
+  return mix(scene,vec3(.61,.72,.84),.72*(1.-exp(-tau*dt)));
 }`;
