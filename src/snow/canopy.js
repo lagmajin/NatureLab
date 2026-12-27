@@ -14,7 +14,7 @@ function createCanopySnow(shoots,initialCover=.55,{tempC=-2,wetness=.2}={}){
     if(!byID.has(s.id)){
       const length=Math.hypot(...s.end.map((v,i)=>v-s.start[i]));
       const cap=2*length*(.68+.32*adhesion);
-      const limb={id:s.id,length,cap,kg:initialCover*cap*(.71+.28*Math.sin(s.id*39.71)),
+      const limb={id:s.id,length,cap,water:0,kg:initialCover*cap*(.71+.28*Math.sin(s.id*39.71)),
         sag:0,rate:0,lock:0,twigs:[],vx:0,vz:0};
       byID.set(s.id,limb);limbs.push(limb);
     }
@@ -22,9 +22,10 @@ function createCanopySnow(shoots,initialCover=.55,{tempC=-2,wetness=.2}={}){
   }
   const sum=()=>limbs.reduce((s,b)=>s+b.kg,0);
   const initial=sum();
+  let melted=0,dripped=0,drips=0;
   let captured=0,shed=0,events=0,maxSag=0,lastShed=0;
   const key=(x,y,z)=>x+4096*(y+4096*z);
-  function update(dt,t,state,sample,emit,random){
+  function update(dt,t,state,sample,emit,random,drip){
     bins.clear();lastShed=0;
     for(const l of limbs){
       const i=l.id*4,main=l.twigs[0],root=main.tree*4;
@@ -34,8 +35,9 @@ function createCanopySnow(shoots,initialCover=.55,{tempC=-2,wetness=.2}={}){
       l.vx=state[i+2];l.vz=state[i+3];
       // Equivalent damped bending mode with a distributed gravitational load.
       const stiffness=snowSpring(l.length);
-      const target=Math.min(.45*l.length,l.kg*9.81*.6/stiffness);
-      const omega=Math.sqrt(stiffness/(.25+.45*l.kg));
+      const mass=l.kg+l.water;
+      const target=Math.min(.45*l.length,mass*9.81*.6/stiffness);
+      const omega=Math.sqrt(stiffness/(.25+.45*mass));
       l.rate=(l.rate+dt*omega*omega*(target-l.sag))/(1+dt*.64*omega);
       l.sag+=dt*l.rate;maxSag=Math.max(maxSag,l.sag);
       const len=Math.hypot(x,z);
@@ -59,6 +61,20 @@ function createCanopySnow(shoots,initialCover=.55,{tempC=-2,wetness=.2}={}){
       }
       sample(...main.b,wind);
       const speed=Math.hypot(...wind),load=l.kg/l.cap;
+      // Isothermal snow at 0 C. Effective exposed area and heat exchange
+      // are approximations. Keep retained film on the branch until detachment.
+      if(drip&&thaw>0){
+        const watts=(10+4*speed)*thaw*.24*l.length*Math.min(1,load*5);
+        const dm=Math.min(l.kg,dt*watts/334000);
+        l.kg-=dm;l.water+=dm;melted+=dm;
+        const drop=.000021*(1+.32*Math.sin(l.id*7));
+        while(l.water>=drop){
+          let tip=main.b;
+          for(const s of l.twigs)if(s.b[1]<tip[1])tip=s.b;
+          l.water-=drop;dripped+=drop;drips++;
+          drip(tip,drop,l.vx,l.vz);
+        }
+      }
       // Wind onset from Tokamachi cedar; instantaneous release hazard is illustrative.
       const windExcess=Math.max(0,speed-.8);
       const hazard=.039*windExcess**2*(.35+load)*(1+.055*Math.min(24,acc))
@@ -95,5 +111,5 @@ function createCanopySnow(shoots,initialCover=.55,{tempC=-2,wetness=.2}={}){
     return false;
   }
   return {initial,limbs,update,intercept,get lastShed(){return lastShed;},
-    budget:()=>({tempC,wetness,stick,initialBranchKg:initial,branchKg:sum(),captured,shed,events,maxSag})};
+    budget:()=>({tempC,wetness,stick,melted,dripped,drips,filmKg:limbs.reduce((a,l)=>a+l.water,0),initialBranchKg:initial,branchKg:sum(),captured,shed,events,maxSag})};
 }

@@ -1660,7 +1660,7 @@ if(snowMode){
   document.getElementById('sound-enabled').nextSibling.textContent=' 風と地吹雪の音';
 }
 styleControl.value=physicsOptions.get('style')||'natural';
-let stylePass=null;
+let stylePass=null,flakeVelocity=null;
 styleControl.onchange=()=>renderAt(lastRenderTime);
 function renderAt(t,scatterPass=scattering){
   lastRenderTime=t;
@@ -1670,7 +1670,9 @@ function renderAt(t,scatterPass=scattering){
     drawBG(t,{eye,fwd,right,up},false,null,vpM,null);
     sceneView?.draw(vp,eye,lamp,t,WIND,null);
     gl.drawBuffers([gl.COLOR_ATTACHMENT0,gl.NONE]);
-    snowView.draw(vp,H/(2*tanH));
+    const track=styleControl.value!=='natural';
+    if(track&&!flakeVelocity){flakeVelocity=makeRT(W,H);gl.bindFramebuffer(gl.FRAMEBUFFER,mainRT.fbo);}
+    snowView.draw(vp,H/(2*tanH),track?flakeVelocity:null,mainRT);
   }else{
   particleSolver.seek(t);
   scatterPass?.solve(t);
@@ -1773,7 +1775,7 @@ function renderAt(t,scatterPass=scattering){
   const N=setting('fstop',1.4,.7,22);
   gl.uniform1f(loc(compP,'uDofStrength'),optics.aperture*focal*focal*optics.focus/(2*N*(optics.focus-focal)*pitch));
   drawFullscreen();
-  if(npr)stylePass.draw(style,depthRT,t);else stylePass?.reset();
+  if(npr)stylePass.draw(style,depthRT,t,flakeVelocity);else stylePass?.reset();
   gl.finish();
   return snowView?{t,snow:snowView.budget()}:{t,drops:COUNT,splashSlots:sprayCount};
 }

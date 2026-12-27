@@ -35,6 +35,13 @@ def check():
             if((m===1||m===2||m===4)&&Math.hypot(W*velocity[i+2],H*velocity[i+3])>.05)moving++;
           }
           if(!moving)throw Error('missing branch motion');
+          gl.bindFramebuffer(gl.FRAMEBUFFER,flakeVelocity.fbo);
+          gl.readPixels(0,0,W,H,gl.RGBA,gl.FLOAT,velocity);
+          gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+          let flakes=0;
+          for(let i=0;i<velocity.length;i+=4)
+            if(velocity[i+2]>0&&Math.hypot(W*velocity[i],H*velocity[i+1])>.1)flakes++;
+          if(!flakes)throw Error('missing snow motion');
           stylePass.reset();
           const fresh=sample(3.2+1/30,'anime');
           if(frames[1].hash===fresh.hash||frames[1].error||fresh.error)throw Error('temporal pass');
@@ -47,7 +54,7 @@ def check():
         assert all(a['b']==result[0]['b'] and abs(a['b']['residualKg'])<1e-6 for a in result)
         mass=result[0]['b']
         assert mass['captured']>0 and mass['shed']>0 and mass['maxSag']>0
-        assert abs(mass['initialBranchKg']+mass['captured']-mass['shed']-mass['branchKg'])<1e-7
+        assert abs(mass['initialBranchKg']+mass['captured']-mass['shed']-mass['melted']-mass['branchKg'])<1e-7
         print('Style and rewind checks passed',[a['hash'] for a in result])
         b.close()
 

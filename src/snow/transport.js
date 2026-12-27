@@ -25,6 +25,8 @@ function snowTransport({terrain,width,height,dx,x0,z0,top=9,seed=721,count=17000
   const rand=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);
   const area=dx*dx,pack=Float64Array.from(terrain,()=>baseDepth*density*area);
   const particles=[],v=[0,0,0],sizeX=width*dx,sizeZ=height*dx;
+  const drops=[],liquid=new Float64Array(pack.length);
+  let liquidOut=0;
   let input=0,out=0,lift=0,settled=0,returned=0,peak=0,activity=0;
   const ground=i=>terrain[i]+pack[i]/(density*area);
   function spawn(x,y,z,kg,drift){
@@ -45,7 +47,23 @@ function snowTransport({terrain,width,height,dx,x0,z0,top=9,seed=721,count=17000
       const p=particles[particles.length-1];
       p.vx=vx+rand()-.5;p.vz=vz+rand()-.5;p.vy=.18+rand();
       p.freeUntil=t+.19;p.radius=.003+.006*rand();p.fall=.6+rand()*.85;
-    },rand);
+    },rand,([x,y,z],kg,vx,vz)=>{
+      drops.push({x,y:-y,z,vx,vy:0,vz,kg,liquid:true,radius:Math.cbrt(3*kg/(4000*Math.PI))});
+    });
+    for(let j=drops.length-1;j>=0;j--){
+      const p=drops[j];
+      wind(p.x,-p.y,p.z,v);
+      const sx=v[0]-p.vx,sy=-v[1]-p.vy,sz=v[2]-p.vz;
+      const drag=.375*1.225*.6*Math.hypot(sx,sy,sz)*dt/(1000*p.radius);
+      const f=drag/(1+drag);
+      p.vx+=f*sx;p.vy+=f*sy+9.81*dt;p.vz+=f*sz;
+      p.x+=p.vx*dt;p.y+=p.vy*dt;p.z+=p.vz*dt;
+      const x=Math.floor((p.x-x0)/dx),z=Math.floor((p.z-z0)/dx),i=x+width*z;
+      if(x<0||z<0||x>=width||z>=height||-p.y>top+.1)liquidOut+=p.kg;
+      else if(-p.y<=ground(i))liquid[i]+=p.kg;
+      else continue;
+      drops.splice(j,1);
+    }
     let airborne=0;
     for(let j=particles.length-1;j>=0;j--){
       const p=particles[j];
@@ -95,8 +113,10 @@ function snowTransport({terrain,width,height,dx,x0,z0,top=9,seed=721,count=17000
     let gain=0,loss=0;
     for(const m of pack){const d=m/(area*density)-baseDepth;gain=Math.max(gain,d);loss=Math.min(loss,d);}
     const branch=canopy?.budget()||{branchKg:0};
-    return {...branch,initial,input,out,air,groundKg,lift,settled,returned,peak,activity,gainMM:gain*1000,lossMM:loss*1000,
-      residualKg:initial+input-out-air-groundKg-branch.branchKg};
+    const dropKg=drops.reduce((s,p)=>s+p.kg,0),waterKg=liquid.reduce((s,m)=>s+m,0);
+    const wet=(branch.filmKg||0)+dropKg+waterKg+liquidOut;
+    return {...branch,dropKg,waterKg,liquidOut,phaseResidualKg:(branch.melted||0)-wet,initial,input,out,air,groundKg,lift,settled,returned,peak,activity,gainMM:gain*1000,lossMM:loss*1000,
+      residualKg:initial+input-out-air-groundKg-branch.branchKg-wet};
   }
-  return {particles,step,budget,ground,get activity(){return activity;}};
+  return {particles,drops,liquid,step,budget,ground,get activity(){return activity;}};
 }

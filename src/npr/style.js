@@ -3,13 +3,15 @@
 // Display-referred input. Read-only colour and depth, no simulation hooks.
 function createNatureStyle({gl,program,fsVS,bindTarget,drawFullscreen,loc,makeRT},w,h){
   const frame=makeRT(w,h),previous=makeRT(w,h),priorDepth=makeRT(w,h);
+  let priorFlakes;
   let last=-Infinity,priorStyle='';
   const p=program(fsVS,`#version 300 es
 precision highp float;
 in vec2 vUv;
 uniform highp sampler2D imageTex,depthTex,oldFrame,oldDepth;
 uniform bool history;
-uniform bool painted;
+uniform bool painted,hasFlakes;
+uniform highp sampler2D flakes,oldFlakes;
 out vec4 outRGB;
 float luminance(vec3 c){return dot(c,vec3(.2126,.7152,.0722));}
 float grain(vec2 p){
@@ -52,10 +54,18 @@ void main(){
   float width=clamp(fwidth(light)*.62,.045,.26);
   // Short history only on matching, low-contrast surfaces. Never blend outlines.
   vec2 uv0=vUv+((mat==1||mat==2||mat==4)?data.ba:vec2(0.));
+  vec4 flake=hasFlakes?texelFetch(flakes,ivec2(gl_FragCoord.xy),0):vec4(0.);
+  bool particle=flake.a>0.;
+  if(particle)uv0=vUv+flake.xy;
   bool inside=all(greaterThanEqual(uv0,vec2(0.)))&&all(lessThan(uv0,vec2(1.)));
   vec3 prev=texelFetch(oldDepth,ivec2(clamp(uv0/px,vec2(0.),1./px-1.)),0).rgb;
   float old=luminance(texture(oldFrame,uv0).rgb);
-  if(history&&inside&&int(prev.g)==mat&&abs(prev.x-z)<.012*max(z,1.)&&abs(old-l)<.05&&edge<.09){
+  vec4 before=hasFlakes?texelFetch(oldFlakes,ivec2(clamp(uv0/px,vec2(0.),1./px-1.)),0):vec4(0.);
+  if(history&&inside&&particle&&flake.z>0.&&before.z==flake.z&&abs(before.a-flake.a)<.12&&abs(old-l)<.13){
+    float correction=.38*clamp(old-l,-.055,.055);
+    y+=correction;l+=correction;
+  }
+  if(history&&inside&&!particle&&before.a==0.&&int(prev.g)==mat&&abs(prev.x-z)<.012*max(z,1.)&&abs(old-l)<.05&&edge<.09){
     y+=.46*clamp(old-l,-.028,.028);
     light+=.42*clamp(fract(prev.g)*2.-light,-.08,.08);
   }
@@ -85,7 +95,8 @@ void main(){
     gl.bindTexture(gl.TEXTURE_2D,dst.tex);
     gl.copyTexSubImage2D(gl.TEXTURE_2D,0,0,0,0,0,w,h);
   }
-  return {frame,reset(){last=-Infinity;},draw(style,depth,time){
+  return {frame,reset(){last=-Infinity;},draw(style,depth,time,velocity){
+    if(velocity&&!priorFlakes)priorFlakes=makeRT(w,h);
     bindTarget(null);gl.useProgram(p);
     gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,frame.tex);
     gl.uniform1i(loc(p,'imageTex'),0);
@@ -94,9 +105,13 @@ void main(){
     gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,previous.tex);
     gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,priorDepth.tex);
     gl.uniform1i(loc(p,'oldFrame'),2);gl.uniform1i(loc(p,'oldDepth'),3);
+    gl.activeTexture(gl.TEXTURE4);gl.bindTexture(gl.TEXTURE_2D,velocity?.tex||depth.tex);
+    gl.activeTexture(gl.TEXTURE5);gl.bindTexture(gl.TEXTURE_2D,priorFlakes?.tex||depth.tex);
+    gl.uniform1i(loc(p,'flakes'),4);gl.uniform1i(loc(p,'oldFlakes'),5);
+    gl.uniform1i(loc(p,'hasFlakes'),!!velocity);
     gl.uniform1i(loc(p,'history'),style===priorStyle&&time>last&&time-last<=.06);
     drawFullscreen();gl.activeTexture(gl.TEXTURE0);
-    remember(frame,previous);remember(depth,priorDepth);
+    remember(frame,previous);remember(depth,priorDepth);if(velocity)remember(velocity,priorFlakes);
     gl.bindFramebuffer(gl.FRAMEBUFFER,null);last=time;priorStyle=style;
   }};
 }

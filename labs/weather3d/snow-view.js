@@ -81,13 +81,17 @@ function createSnowView({gpu,shoots=[],windModel,terrain,trunks,stepHz,options})
 precision highp float;
 layout(location=0) in vec4 point;
 layout(location=1) in vec4 motion;
-uniform mat4 vp;
+layout(location=2) in vec4 oldPoint;
+uniform mat4 vp,oldVP;
+flat out vec3 track;
 uniform float focal;uniform vec2 halfSize;
 out vec4 shape;
 out float powder;
 void main(){
   vec4 center=vp*vec4(point.xyz,1.);
   gl_Position=center;
+  vec4 prior=oldVP*vec4(oldPoint.xyz,1.);
+  track=vec3(.5*(prior.xy/max(.01,prior.w)-center.xy/max(.01,center.w)),prior.w>0.?oldPoint.w:0.);
   float z=max(.2,center.w);
   vec4 prev=vp*vec4(point.xyz-motion.xyz*.009,1.);
   vec2 slide=(center.xy/z-prev.xy/max(.2,prev.w))*halfSize;
@@ -96,7 +100,7 @@ void main(){
   float r=radius+blur,trail=min(length(slide),10.);
   float a=atan(slide.y,slide.x);
   powder=motion.w;
-  r+=powder*3.;
+  r+=max(powder,0.)*3.;
   float w=r+.5*trail;
   gl_PointSize=2.*w;
   shape=vec4(cos(a),sin(a),w/r,(.21+.79*radius/r)*r/w*smoothstep(.65,1.85,z)*exp(-z*.065));
@@ -104,29 +108,56 @@ void main(){
 precision highp float;
 in vec4 shape;
 in float powder;
+uniform bool vectors;
+flat in vec3 track;
 out vec4 color;
 void main(){
   vec2 p=(gl_PointCoord-.5)*vec2(2.,-2.);
   vec2 q=vec2(dot(p,shape.xy),dot(p,vec2(-shape.y,shape.x))*shape.z);
   float a=max(0.,1.-dot(q,q));
-  color=vec4(vec3(.78,.87,.99),a*a*shape.w*mix(.89,.17,powder));
+  float opacity=a*a*shape.w*mix(.89,.17,max(powder,0.));
+  if(vectors){
+    if(opacity<.035)discard;
+    color=vec4(track,opacity);
+  }else if(powder<0.){
+    vec2 h=q-vec2(-.27,.31);
+    color=vec4(vec3(.11,.19,.28)+vec3(.82,.91,1.)*(exp(-9.*dot(h,h))+.64*(1.-a)),opacity);
+  }else color=vec4(vec3(.78,.87,.99),opacity);
 }`);
   const vao=gl.createVertexArray(),buffer=gl.createBuffer();
   let verts=new Float32Array(0);
-  function draw(vp,focal){
-    const n=model.particles.length;
-    if(verts.length<n*8)verts=new Float32Array((n+2048)*8);
+  let oldVP,serial=0;
+  function draw(vp,focal,velocity,main){
+    const n=model.particles.length+model.drops.length;
+    if(verts.length<n*12)verts=new Float32Array((n+2048)*12);
     let j=0;
-    for(const p of model.particles){
+    for(const group of [model.particles,model.drops])for(const p of group){
       verts[j++]=p.x;verts[j++]=-p.y;verts[j++]=p.z;verts[j++]=p.radius;
-      verts[j++]=p.vx;verts[j++]=-p.vy;verts[j++]=p.vz;verts[j++]=p.freeUntil!==undefined?.28:+p.drift;
+      verts[j++]=p.vx;verts[j++]=-p.vy;verts[j++]=p.vz;verts[j++]=p.liquid?-1:p.freeUntil!==undefined?.28:+p.drift;
+      verts[j++]=p.px??p.x;verts[j++]=p.py??-p.y;verts[j++]=p.pz??p.z;
+      verts[j++]=p.trackID||0;
+      p.px=p.x;p.py=-p.y;p.pz=p.z;
+      p.trackID??=1+(serial++%2047);
     }
     gl.bindVertexArray(vao);gl.useProgram(shader);
+    gl.uniformMatrix4fv(loc(shader,'oldVP'),false,oldVP||vp);
+    oldVP=new Float32Array(vp);
+    gl.uniform1i(loc(shader,'vectors'),0);
     gl.uniformMatrix4fv(loc(shader,'vp'),false,vp);gl.uniform1f(loc(shader,'focal'),focal);gl.uniform2f(loc(shader,'halfSize'),gl.drawingBufferWidth*.5,gl.drawingBufferHeight*.5);
     gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,verts.subarray(0,j),gl.DYNAMIC_DRAW);
-    for(let i=0;i<2;i++){gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,4,gl.FLOAT,false,32,i*16);}
+    for(let i=0;i<3;i++){gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,4,gl.FLOAT,false,48,i*16);}
     gl.enable(gl.DEPTH_TEST);gl.depthMask(false);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
-    gl.drawArrays(gl.POINTS,0,n);gl.bindVertexArray(null);gl.disable(gl.BLEND);gl.disable(gl.DEPTH_TEST);gl.depthMask(true);
+    gl.drawArrays(gl.POINTS,0,n);
+    if(velocity){
+      // Keep the opaque scene depth test, but never blend identifiers or motion.
+      gl.disable(gl.BLEND);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,velocity.tex,0);
+      gl.clearBufferfv(gl.COLOR,0,new Float32Array(4));
+      gl.uniform1i(loc(shader,'vectors'),1);
+      gl.drawArrays(gl.POINTS,0,n);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,main.tex,0);
+    }
+    gl.bindVertexArray(null);gl.disable(gl.BLEND);gl.disable(gl.DEPTH_TEST);gl.depthMask(true);
   }
   return {seek,draw,map,bindDust,budget:()=>model.budget(),get activity(){return model.activity;}};
 }
