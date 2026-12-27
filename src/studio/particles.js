@@ -4,18 +4,17 @@
 // makes gravity balance drag at the particle's calibrated terminal speed.
 // Freeze the local air field over a tick and integrate drag exactly.
 function advanceParticle(p,dt,time,fall,wind,gust,shared,phase,depth,snow){
-  const tau=fall/9.81;
-  const response=-Math.expm1(-dt/tau);
   const local=.7*p.x+.31*depth+.23*p.y;
   const wave=(1-shared)*(.68*Math.sin(time*2+local)+.24*Math.sin(time*4+phase))
     +shared*.87*Math.sin(.93*time+depth*.06);
-  // Snow swings widely; rain picks up a smaller, faster crosswind ripple
-  // with its own phase so neighbouring drops do not move in unison.
-  const flutter=snow?.26*Math.sin(3*time+phase)+.085*Math.sin(5.3*time+phase*1.7)
-    :.085*Math.sin(4.1*time+phase*2.3)+.03*Math.sin(7.3*time+phase);
-  const airX=wind+gust*(.55+Math.abs(wind))*wave+flutter;
-  const airY=9.81*tau+fall*.035*Math.min(1,gust)*Math.sin(time*2.4+local+phase);
+  const flow=wind+gust*(.55+Math.abs(wind))*wave;
+  const vertical=fall*.035*Math.min(1,gust)*Math.sin(time*2.4+local+phase);
   const airZ=(snow?.12:.055)*Math.min(1,gust)*Math.sin(1.7*time+phase)-p.z;
+  if(snow)return stepSnowflake(p,dt,time,fall,phase,flow,vertical,airZ);
+  const tau=fall/9.81;
+  const response=-Math.expm1(-dt/tau);
+  const airX=flow+(.085*Math.sin(4.1*time+phase*2.3)+.03*Math.sin(7.3*time+phase));
+  const airY=9.81*tau+vertical;
   const ax=(airX-p.vx)*response,ay=(airY-p.vy)*response,az=(airZ-p.vz)*response;
   p.x+=airX*dt-tau*ax;
   p.y+=airY*dt-tau*ay;
@@ -41,6 +40,7 @@ function simulateParticle(id,birth,age,origin,fall,wind,gust,shared,phase,depth,
     p.tick++;
   }
   const result={x:p.x,y:p.y,z:p.z,vx:p.vx,vy:p.vy,vz:p.vz};
+  if(snow&&p.pitch!==undefined)Object.assign(result,{pitch:p.pitch,spin:p.spin,flatness:p.flatness});
   advanceParticle(result,age-ticks*dt,birth+ticks*dt,fall,wind,gust,shared,phase,depth,snow);
   result.x-=origin;
   return result;

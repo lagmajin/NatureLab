@@ -233,8 +233,8 @@ function atmosphere(ctx,t,snow,settings,blend,optics,cloud,variation=0,eyeMode=f
       const focus=Math.max(blur*.01,.2)*Math.abs(1/(depth+dz)-1/focusDistance);
       const lighting=(.56+.44*e)*lightExp;
       if(snow){
-        const angle=tilt+.55*Math.sin(t*3+phase);
-        const roll=.5+.5*Math.cos(angle*1.7);
+        const angle=state?state.pitch:tilt+.55*Math.sin(t*3+phase);
+        const roll=state?1-state.flatness*(1-Math.abs(Math.cos(angle))):.5+.5*Math.cos(angle*1.7);
         // Each flake gets its own size and brightness so the field does not
         // read as one repeated white dot.
         const grain=.5+.95*b;
@@ -248,8 +248,8 @@ function atmosphere(ctx,t,snow,settings,blend,optics,cloud,variation=0,eyeMode=f
         const across=state?state.vx*dt:windSpeed*(windTravel(t,flow)-windTravel(past,flow))+lateral-previousLateral;
         const z0=depth/(depth+(state?dz-state.vz*dt:Math.min(.26,depth*.12)*Math.sin(past*1.16+phase)));
         const dx=u-w*.5-(x-w*.5-across*pixels)*z0;
-        const centerY=v+Math.sin(tilt)*pixels*.024;
-        const dy=centerY-horizon-(y-horizon-(state?state.vy:terminal)*pixels*dt)*z0-Math.sin(previousTilt)*pixels*.024;
+        const centerY=state?v:v+Math.sin(tilt)*pixels*.024;
+        const dy=centerY-horizon-(y-horizon-(state?state.vy:terminal)*pixels*dt)*z0-(state?0:Math.sin(previousTilt)*pixels*.024);
         const cos=Math.cos(angle),sin=Math.sin(angle);
         const ry=radius*(.51+.49*roll);
         // Match the second moment of a linear exposure with a directional

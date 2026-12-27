@@ -1,6 +1,7 @@
 const assert=require('node:assert/strict');
 const vm=require('node:vm');
 const fs=require('node:fs');
+vm.runInThisContext(fs.readFileSync(__dirname+'/../src/snow/flight.js','utf8'));
 vm.runInThisContext(fs.readFileSync(__dirname+'/../src/studio/particles.js','utf8'));
 const still={x:0,y:0,z:0,vx:0,vy:0,vz:0};
 advanceParticle(still,.01,0,8,0,0,0,0,5,false);
@@ -25,3 +26,16 @@ for(const snow of [false,true]){
   }
 }
 console.log('Gravity, terminal speed, wind response, seek and invalidation passed');
+
+// At equal nominal fall speed, projected area changes vertical drag.
+function tilted(pitch){
+  const p={x:0,y:0,z:0,vx:0,vy:1,vz:0,pitch,spin:0,flatness:.9};
+  stepSnowflake(p,1/120,0,1,0,0,0,0);
+  return p;
+}
+assert(tilted(.8).vy>tilted(0).vy);
+assert(tilted(.8).vx>0 && tilted(-.8).vx<0);
+const light=tilted(0);
+stepSnowflake(light,1/120,0,1,0,3,0,0);
+assert(light.vx>0 && light.vx<3 && light.spin>0);
+console.log('Snow tilt, lateral drift and gust lag passed');
