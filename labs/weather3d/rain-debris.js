@@ -179,8 +179,9 @@ void main(){
       const dy=Math.sin(s.id*3.7+t*6)*.035*Math.min(1,l*5)-.42*l;
       const pose=(p,w)=>[p[0]+o.swayX*bend+w*x,
         p[1]-.065*(o.swayX**2+o.swayZ**2)*h**3+w*dy,p[2]+o.swayZ*bend+w*z];
-      canopy[i].a=pose(s.start,s.f);
-      canopy[i].b=pose(s.end,s.g);
+      const main=s.parentShoot||s;
+      canopy[i].a=pose(main.twist?twistPoint(s.start,main,s.f):s.start,s.f);
+      canopy[i].b=pose(main.twist?twistPoint(s.end,main,s.g):s.end,s.g);
     }
     return bodies.map((p,i)=>{
       const j=i*4,k=j+width*4;

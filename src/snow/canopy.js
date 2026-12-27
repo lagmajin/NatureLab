@@ -18,7 +18,7 @@ function createCanopySnow(shoots,initialCover=.55,{tempC=-2,wetness=.2}={}){
         sag:0,rate:0,lock:0,twigs:[],vx:0,vz:0};
       byID.set(s.id,limb);limbs.push(limb);
     }
-    byID.get(s.id).twigs.push({...s,a:[0,0,0],b:[0,0,0]});
+    byID.get(s.id).twigs.push({...s,source:s,a:[0,0,0],b:[0,0,0]});
   }
   const sum=()=>limbs.reduce((s,b)=>s+b.kg,0);
   const initial=sum();
@@ -29,6 +29,7 @@ function createCanopySnow(shoots,initialCover=.55,{tempC=-2,wetness=.2}={}){
     bins.clear();lastShed=0;
     for(const l of limbs){
       const i=l.id*4,main=l.twigs[0],root=main.tree*4;
+      main.twist=main.source.twist;main.axis=main.source.axis;
       const sx=state[root],sz=state[root+1],x=state[i],z=state[i+1];
       const h=main.y*.1,bend=h*h*(2.4-1.4*h);
       const acc=Math.hypot(state[i+2]-l.vx,state[i+3]-l.vz)/dt;
@@ -47,6 +48,7 @@ function createCanopySnow(shoots,initialCover=.55,{tempC=-2,wetness=.2}={}){
       const len=Math.hypot(x,z);
       const dy=.035*Math.sin(l.id*3.7+t*6)*Math.min(1,len*5)-.42*len-l.sag;
       function pose(dst,p,w){
+        if(main.twist)p=twistPoint(p,main,w);
         dst[0]=p[0]+sx*bend+w*x;
         dst[1]=p[1]-.065*(sx*sx+sz*sz)*h**3+w*dy;
         dst[2]=p[2]+sz*bend+w*z;

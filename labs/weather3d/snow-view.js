@@ -26,10 +26,10 @@ function createSnowView({gpu,shoots=[],windModel,terrain,trunks,stepHz,options})
     gl.uniform1i(loc(p,'snowDust'),15);gl.activeTexture(gl.TEXTURE0);
   }
   let tick,model,canopy;
-  const pose=new Float32Array((branches?.current.w||1)*4),loads=new Float32Array(pose.length*2);
+  const pose=new Float32Array((branches?.current.w||1)*4),loads=new Float32Array(pose.length*5);
   const loadMap=gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D,loadMap);
-  gl.texStorage2D(gl.TEXTURE_2D,1,gl.RGBA32F,pose.length/4,2);
+  gl.texStorage2D(gl.TEXTURE_2D,1,gl.RGBA32F,pose.length/4,5);
   for(const k of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,k,gl.NEAREST);
   function reset(){
     fluid.restore(initial);if(trees)branches.restore(trees);
@@ -40,6 +40,7 @@ function createSnowView({gpu,shoots=[],windModel,terrain,trunks,stepHz,options})
   function seek(t){
     // Second row retains the pose from the preceding displayed frame.
     loads.set(pose,pose.length);
+    if(branches?.foliage)loads.set(branches.foliage,2*pose.length);
     for(let i=0;i<pose.length;i+=4){loads[i+2]=loads[i];loads[i+3]=loads[i+1];}
     const goal=Math.floor(t*fluid.hz+1e-7);
     if(goal<tick)reset();
@@ -55,7 +56,7 @@ function createSnowView({gpu,shoots=[],windModel,terrain,trunks,stepHz,options})
     if(canopy){
       for(const l of canopy.limbs){loads[4*l.id]=l.sag;loads[4*l.id+1]=l.kg/l.cap;}
       gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,loadMap);
-      gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,pose.length/4,2,gl.RGBA,gl.FLOAT,loads);
+      gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,pose.length/4,5,gl.RGBA,gl.FLOAT,loads);
     }
     gl.disable(gl.RASTERIZER_DISCARD);gl.bindVertexArray(null);
     // Trilinear splat of suspended mass (kg/m³), for optics only.

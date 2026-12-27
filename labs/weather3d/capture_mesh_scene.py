@@ -47,7 +47,7 @@ def main():
     ap.add_argument('--pressure-iterations',type=int,help='fixed-gain wind control, 16..512')
     ap.add_argument('--field-probe',action='store_true')
     ap.add_argument('--lightning', action='store_true', help='enable the standalone lightning demonstration')
-    ap.add_argument('--tree-model',choices=['legacy','beam'],default='beam')
+    ap.add_argument('--tree-model',choices=['legacy','beam','aero'],default='aero')
     ap.add_argument('--snow-temp', type=float, default=-2)
     ap.add_argument('--snow-wet', type=float, default=.2)
     ap.add_argument('--style',choices=('natural','anime','illustration'),default='natural')
@@ -211,6 +211,7 @@ def main():
                 args.output.with_suffix('.tracks.json').write_text(json.dumps(dict(fps=args.fps,frames=tracks)))
             if budgets and budgets[0]:
                 print('Snow budget:' if args.mode=='snow' else 'Basin budget:',json.dumps(budgets),flush=True)
+            print('Tree motion:',page.evaluate('windModel.branches?.stats'),flush=True)
             print('Fragments:',page.evaluate('windModel.fragments?.stats'),flush=True)
             if args.mode!='snow':print('Water (mm³):', page.evaluate('rainWaterMM3()'), flush=True)
         finally:

@@ -1382,7 +1382,7 @@ const customKinds=physicsOptions.get('debrisKinds')?.split(',');
 const addMist=setting('debris',1,0,2)>0&&(customKinds||extraKinds.concat(fragmentPresets[physicsOptions.get('debrisPreset')]||[])).includes('mist');
 windModel.mist=createImpactMist({gpu,fluid,soil:naturalSoil?groundDepthTexture:null,diameters,paramBuf,COUNT,amount:setting('impactMist',addMist?1.25:1,0,3)});
 const pineMesh=pineScene&&fluid?rainPines(physicsOptions.get("treeModel")!=="legacy"):null;
-if(pineMesh)windModel.branches=pineSprings(gpu,fluid,pineMesh.tips,physicsOptions.get("treeModel")==="legacy"?null:pineMesh.shoots);
+if(pineMesh)windModel.branches=pineSprings(gpu,fluid,pineMesh.tips,physicsOptions.get("treeModel")==="legacy"?null:pineMesh.shoots,!["legacy","beam"].includes(physicsOptions.get("treeModel")));
 
 const lensTracker=createLensTracker({camera,aspect:W/H,precipitation,weather,forcing,
   distance:setting('glassDistance',.12,.04,.25)});

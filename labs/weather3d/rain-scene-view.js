@@ -7,6 +7,7 @@ function createRainSceneView(gl, program, meshes, targets, {surfaceGLSL='',mist=
 precision highp float;
 layout(location=0) in vec3 position;
 layout(location=1) in vec3 albedo;
+layout(location=5) in vec3 needle;
 layout(location=2) in vec2 uv;
 uniform mat4 vp;
 layout(location=3) in vec3 branch;
@@ -17,12 +18,24 @@ ${treeFlow}
 uniform float time;
 out vec3 world,vertexAlbedo;
 out vec2 vertexUv;
+vec3 foliagePose(vec3 p,int id,float w,bool old){
+  vec4 f=old?texelFetch(branchLoad,ivec2(id,2),0):texelFetch(branchState,ivec2(id,1),0);
+  vec3 origin=texelFetch(branchState,ivec2(id,2),0).xyz;
+  vec4 axis=old?texelFetch(branchLoad,ivec2(id,4),0):texelFetch(branchState,ivec2(id,3),0);
+  float a=f.x*w;
+  vec3 q=p-origin;
+  vec3 rotated=origin+cos(a)*q+sin(a)*cross(axis.xyz,q)+(1.-cos(a))*axis.xyz*dot(axis.xyz,q);
+  vec3 dir=vec3(f.z,axis.w,f.w);
+  return rotated+f.y*(length(needle)*dir-needle);
+}
 void main(){priorClip=priorVP*vec4(position,1.);snowData=vec2(0.);world=position;rockNormal=pebbleNormal;
 ${treeFlow?`
   float flexibility=branch.x;
   if(flexibility>=0.){
   // Use a shared affine deformation along each shoot so twigs cannot detach.
   int link=int(branch.y);
+  bool aero=textureSize(branchState,0).y>1&&branch.z>=0.;
+  if(aero)world=foliagePose(position,link%1024,flexibility,false);
   vec2 sway=texelFetch(branchState,ivec2(link/1024,0),0).xy;
   vec2 shoot=texelFetch(branchState,ivec2(link%1024,0),0).xy;
   // Root-clamped bend with a small vertical shortening at high deflection.
@@ -37,7 +50,7 @@ ${treeFlow?`
   vec2 load=state.xy;
   vec2 root0=texelFetch(branchLoad,ivec2(link/1024,1),0).xy;
   vec2 tip0=texelFetch(branchLoad,ivec2(link%1024,1),0).xy;
-  vec3 old=position;
+  vec3 old=aero?foliagePose(position,link%1024,flexibility,true):position;
   old.xz+=root0*bend+flexibility*tip0;
   old.y-=.065*dot(root0,root0)*h*h*h;
   float f0=sin(float(link%1024)*3.7+priorTime*6.)*.035;
@@ -236,6 +249,11 @@ void main(){
       }
       normalMap=loadMap(mesh.normalTexture);armMap=loadMap(mesh.armTexture);
     }
+    let needleBuffer=null;
+    if(mesh.needles){
+      needleBuffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,needleBuffer);
+      gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(mesh.needles),gl.STATIC_DRAW);
+    }
     let flexBuffer=null;
     if(mesh.flex){
       flexBuffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,flexBuffer);
@@ -246,7 +264,7 @@ void main(){
       rockBuffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,rockBuffer);
       gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(mesh.rockNormals),gl.STATIC_DRAW);
     }
-    entries.push({rockBuffer,flexBuffer,buffer,colorBuffer,uvBuffer,texture,normalMap,armMap,status,count:data.length/3});
+    entries.push({needleBuffer,rockBuffer,flexBuffer,buffer,colorBuffer,uvBuffer,texture,normalMap,armMap,status,count:data.length/3});
   }
   for(const target of targets){
     gl.bindFramebuffer(gl.FRAMEBUFFER,target.fbo);
@@ -316,11 +334,16 @@ void main(){
         gl.bindBuffer(gl.ARRAY_BUFFER,entry.flexBuffer);gl.enableVertexAttribArray(3);
         gl.vertexAttribPointer(3,3,gl.FLOAT,false,0,0);gl.vertexAttribDivisor(3,0);
       }
+      if(entry.needleBuffer){
+        gl.bindBuffer(gl.ARRAY_BUFFER,entry.needleBuffer);gl.enableVertexAttribArray(5);
+        gl.vertexAttribPointer(5,3,gl.FLOAT,false,0,0);gl.vertexAttribDivisor(5,0);
+      }else{gl.disableVertexAttribArray(5);gl.vertexAttrib3f(5,0,0,0);}
       if(entry.rockBuffer){
         gl.bindBuffer(gl.ARRAY_BUFFER,entry.rockBuffer);gl.enableVertexAttribArray(4);
         gl.vertexAttribPointer(4,4,gl.FLOAT,false,0,0);gl.vertexAttribDivisor(4,0);
       }else{gl.disableVertexAttribArray(4);gl.vertexAttrib4f(4,0,0,0,0);}
       gl.drawArrays(gl.TRIANGLES,0,entry.count);
+      if(entry.needleBuffer)gl.disableVertexAttribArray(5);
       if(entry.rockBuffer)gl.disableVertexAttribArray(4);
       if(entry.flexBuffer)gl.disableVertexAttribArray(3);
     }
