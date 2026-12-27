@@ -21,7 +21,7 @@ function snowWindSampler({dims,spacing,origin},data){
 // world Y is up, whereas stepSnowflake uses positive Y down.
 function snowTransport({terrain,width,height,dx,x0,z0,top=9,seed=721,count=17000,
   density=115,baseDepth=.085,threshold=.23,roughness=.002,erosion=.22,parcelKg=.00016,
-  blocked=()=>false}){
+  canopy=null,blocked=()=>false}){
   const rand=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);
   const area=dx*dx,pack=Float64Array.from(terrain,()=>baseDepth*density*area);
   const particles=[],v=[0,0,0],sizeX=width*dx,sizeZ=height*dx;
@@ -38,13 +38,19 @@ function snowTransport({terrain,width,height,dx,x0,z0,top=9,seed=721,count=17000
     if(!initial)input+=parcelKg;
   }
   for(let i=0;i<count;i++)feed(true);
-  const initial=pack.length*baseDepth*density*area+count*parcelKg;
-  function step(dt,t,wind){
+  const initial=pack.length*baseDepth*density*area+count*parcelKg+(canopy?.initial||0);
+  function step(dt,t,wind,pose){
+    canopy?.update(dt,t,pose,wind,([x,y,z],kg,vx,vz)=>{
+      spawn(x,y-.056,z,kg,true);
+      const p=particles[particles.length-1];
+      p.vx=vx+rand()-.5;p.vz=vz+rand()-.5;p.vy=.18+rand();
+      p.freeUntil=t+.19;p.radius=.003+.006*rand();p.fall=.6+rand()*.85;
+    },rand);
     let airborne=0;
     for(let j=particles.length-1;j>=0;j--){
       const p=particles[j];
       wind(p.x,-p.y,p.z,v);
-      const oldX=p.x,oldZ=p.z;
+      const oldX=p.x,oldZ=p.z,oldY=-p.y;
       stepSnowflake(p,dt,t,p.fall,p.phase,v[0],-v[1],v[2]);
       if(blocked(p.x,-p.y,p.z)){p.x=oldX;p.z=oldZ;p.vx*=-.18;p.vz*=-.18;}
       const x=Math.floor((p.x-x0)/dx),z=Math.floor((p.z-z0)/dx);
@@ -58,6 +64,8 @@ function snowTransport({terrain,width,height,dx,x0,z0,top=9,seed=721,count=17000
           const sz=z<0?z0+sizeZ-.001:z>=height?z0+.001:z0+rand()*sizeZ;
           spawn(sx,.26+rand()*(top-.26),sz,p.kg,false);
         }
+      }else if(canopy&&t>=(p.freeUntil??-Infinity)&&canopy.intercept(p,oldX,oldY,oldZ)){
+        if(!p.drift)feed(false);
       }else if(-p.y<=ground(i)){
         pack[i]+=p.kg;settled+=p.kg;
         if(p.drift)returned+=p.kg;else feed(false);
@@ -86,8 +94,9 @@ function snowTransport({terrain,width,height,dx,x0,z0,top=9,seed=721,count=17000
     const air=particles.reduce((s,p)=>s+p.kg,0),groundKg=pack.reduce((s,m)=>s+m,0);
     let gain=0,loss=0;
     for(const m of pack){const d=m/(area*density)-baseDepth;gain=Math.max(gain,d);loss=Math.min(loss,d);}
-    return {initial,input,out,air,groundKg,lift,settled,returned,peak,activity,gainMM:gain*1000,lossMM:loss*1000,
-      residualKg:initial+input-out-air-groundKg};
+    const branch=canopy?.budget()||{branchKg:0};
+    return {...branch,initial,input,out,air,groundKg,lift,settled,returned,peak,activity,gainMM:gain*1000,lossMM:loss*1000,
+      residualKg:initial+input-out-air-groundKg-branch.branchKg};
   }
   return {particles,step,budget,ground,get activity(){return activity;}};
 }

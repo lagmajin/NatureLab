@@ -24,6 +24,10 @@ def check():
           const a=['natural','anime','illustration','natural'].map(style=>sample(3.2,style));
           renderAt(4);
           a.push(sample(3.2,'natural'));
+          const frames=[sample(3.2,'anime'),sample(3.2+1/30,'anime')];
+          stylePass.reset();
+          const fresh=sample(3.2+1/30,'anime');
+          if(frames[1].hash===fresh.hash||frames[1].error||fresh.error)throw Error('temporal pass');
           return a;
         }""")
         assert not errors,errors
@@ -31,6 +35,9 @@ def check():
         assert len({a['hash'] for a in result[:3]})==3
         assert result[0]==result[3]==result[4], [a['hash'] for a in result]
         assert all(a['b']==result[0]['b'] and abs(a['b']['residualKg'])<1e-6 for a in result)
+        mass=result[0]['b']
+        assert mass['captured']>0 and mass['shed']>0 and mass['maxSag']>0
+        assert abs(mass['initialBranchKg']+mass['captured']-mass['shed']-mass['branchKg'])<1e-7
         print('Style and rewind checks passed',[a['hash'] for a in result])
         b.close()
 

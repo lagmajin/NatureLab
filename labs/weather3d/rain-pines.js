@@ -132,3 +132,20 @@ void main(){
     free(rt){gl.deleteTexture(rt.tex);gl.deleteFramebuffer(rt.fbo);}
   };
 }
+
+ // Each ridge uses the same two spring weights as its supporting twig.
+function pineSnowCaps(shoots){
+  const positions=[],colors=[],flex=[];
+  for(const s of shoots){
+    const [x,,z]=s.start,dx=s.end[0]-x,dz=s.end[2]-z;
+    const k=s.radius*.83/Math.max(.01,Math.hypot(dx,dz));
+    const threshold=.025+.16*(1+Math.sin(151*x+89*z));
+    for(const j of [-1,0])for(const [end,r] of [[0,j],[1,j],[0,j+1],[0,j+1],[1,j],[1,j+1]]){
+      const p=end?s.end:s.start;
+      positions.push(p[0]-dz*k*r,p[1]+.014,p[2]+dx*k*r);
+      colors.push(-1,r?.005:.055,threshold);
+      flex.push(end?s.g:s.f,s.tree*1024+s.id,s.y);
+    }
+  }
+  return {positions,colors,flex};
+}

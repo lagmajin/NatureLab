@@ -11,12 +11,12 @@ uniform mat4 vp;
 layout(location=3) in vec3 branch;
 layout(location=4) in vec4 pebbleNormal;
 out vec4 rockNormal;
-uniform highp sampler2D branchState;
+uniform highp sampler2D branchState,branchLoad;out vec2 snowData;
 ${treeFlow}
 uniform float time;
 out vec3 world,vertexAlbedo;
 out vec2 vertexUv;
-void main(){world=position;rockNormal=pebbleNormal;
+void main(){snowData=vec2(0.);world=position;rockNormal=pebbleNormal;
 ${treeFlow?`
   float flexibility=branch.x;
   if(flexibility>=0.){
@@ -31,13 +31,19 @@ ${treeFlow?`
   world.y-=.065*dot(sway,sway)*h*h*h;
   float flutter=sin(float(link%1024)*3.7+time*6.)*.035;
   world.y+=flexibility*(flutter*min(1.,length(shoot)*5.)-.42*length(shoot));
+  ${snowMode?`
+  vec2 load=texelFetch(branchLoad,ivec2(link%1024,0),0).rg;
+  world.y-=flexibility*load.x;
+  snowData=vec2(albedo.r<0.?4.:albedo.g>albedo.r?2.:1.,branch.z<0.?0.:load.y);
+  if(albedo.r<0.)world.y+=albedo.g*min(1.,load.y*2.);
+  `:''}
   }
 `:''}
 vertexAlbedo=albedo;vertexUv=uv;gl_Position=vp*vec4(world,1.);}`;
   const fragment = `#version 300 es
 precision highp float;
 ${curtainGLSL}
-in vec3 world,vertexAlbedo;
+in vec3 world,vertexAlbedo;in vec2 snowData;
 in vec4 rockNormal;
 in vec2 vertexUv;
 uniform vec3 camera,lamp,wind;
@@ -103,7 +109,9 @@ void main(){
     scene+=vec3(1.,.74,.48)*spec;
   }
   ${snowMode?`
-  float frost=smoothstep(.18,.81,n.y+.52*(smoothNoise(world*14.)-.5));
+  if(snowData.x>3.5&&snowData.y<vertexAlbedo.b)discard;
+  float frost=smoothstep(.08,.82,n.y+.42*(smoothNoise(world*14.)-.5))*smoothstep(.01,.52,snowData.y);
+  if(snowData.x>3.5){scene=vec3(.28,.36,.46)*(.7+.36*abs(n.y));frost=.68;}
   scene=mix(scene*vec3(1.4,1.62,1.85),vec3(.34,.42,.52),frost*.84);
   scene=mix(scene,vec3(.35,.43,.55),1.-exp(-.037*length(world-camera)));
   `:''}
@@ -147,7 +155,7 @@ void main(){
   scene+=haze*flashScatter(.5*(camera+world),normalize(world-camera))*.24;`:''}
   ${snowMode?'scene=throughSnow(scene,camera,normalize(world-camera),distanceToEye);':''}
   color=vec4(${mist?'throughMist(scene,camera,normalize(world-camera),distanceToEye)':'scene'},1.);
-  depth=vec4(distanceToEye,0.,0.,1.);
+  depth=vec4(distanceToEye,${snowMode?'frost>.52?4.:snowData.x,.5+.5*dot(n,normalize(vec3(-.69,.64,.33)))':'0.,0.'},1.);
 }`;
   const p=program(vertex,fragment), entries=[];
   const oldActive=gl.getParameter(gl.ACTIVE_TEXTURE);

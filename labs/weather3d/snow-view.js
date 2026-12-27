@@ -1,6 +1,6 @@
 'use strict';
 // Bridge the generic parcel model to the forest MAC solver and WebGL camera.
-function createSnowView({gpu,windModel,terrain,trunks,stepHz,options}){
+function createSnowView({gpu,shoots=[],windModel,terrain,trunks,stepHz,options}){
   const {gl,program,loc}=gpu,{fluid,branches}=windModel;
   if(!fluid||!fluid.bounded)throw Error('Snow needs a bounded 3D wind field');
   const width=128,height=96,dx=.125;
@@ -20,13 +20,21 @@ function createSnowView({gpu,windModel,terrain,trunks,stepHz,options}){
   for(const key of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_3D,key,gl.LINEAR);
   for(const key of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T,gl.TEXTURE_WRAP_R])gl.texParameteri(gl.TEXTURE_3D,key,gl.CLAMP_TO_EDGE);
   function bindDust(p){
+    gl.activeTexture(gl.TEXTURE8);gl.bindTexture(gl.TEXTURE_2D,loadMap);
+    gl.uniform1i(loc(p,'branchLoad'),8);
     gl.activeTexture(gl.TEXTURE15);gl.bindTexture(gl.TEXTURE_3D,dust);
     gl.uniform1i(loc(p,'snowDust'),15);gl.activeTexture(gl.TEXTURE0);
   }
-  let tick,model;
+  let tick,model,canopy;
+  const pose=new Float32Array((branches?.current.w||1)*4),loads=new Float32Array(pose.length/2);
+  const loadMap=gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D,loadMap);
+  gl.texStorage2D(gl.TEXTURE_2D,1,gl.RG32F,loads.length/2,1);
+  for(const k of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,k,gl.NEAREST);
   function reset(){
     fluid.restore(initial);if(trees)branches.restore(trees);
-    tick=-2*fluid.hz;model=snowTransport(config);
+    tick=-2*fluid.hz;config.canopy=canopy=branches&&shoots.length?createCanopySnow(shoots,options('branchSnow',.55,0,1)):null;
+    model=snowTransport(config);
   }
   reset();
   function seek(t){
@@ -34,7 +42,17 @@ function createSnowView({gpu,windModel,terrain,trunks,stepHz,options}){
     if(goal<tick)reset();
     while(tick<goal){
       tick++;windModel.driveWind(tick*stepHz/fluid.hz);branches?.step();
-      model.step(1/fluid.hz,tick/fluid.hz,snowWindSampler(grid,fluid.inspect(true)));
+      if(canopy){
+        gl.bindFramebuffer(gl.FRAMEBUFFER,branches.current.fbo);
+        gl.readPixels(0,0,branches.current.w,1,gl.RGBA,gl.FLOAT,pose);
+        gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+      }
+      model.step(1/fluid.hz,tick/fluid.hz,snowWindSampler(grid,fluid.inspect(true)),pose);
+    }
+    if(canopy){
+      for(const l of canopy.limbs){loads[2*l.id]=l.sag;loads[2*l.id+1]=l.kg/l.cap;}
+      gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,loadMap);
+      gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,loads.length/2,1,gl.RG,gl.FLOAT,loads);
     }
     gl.disable(gl.RASTERIZER_DISCARD);gl.bindVertexArray(null);
     // Trilinear splat of suspended mass (kg/m³), for optics only.
@@ -98,7 +116,7 @@ void main(){
     let j=0;
     for(const p of model.particles){
       verts[j++]=p.x;verts[j++]=-p.y;verts[j++]=p.z;verts[j++]=p.radius;
-      verts[j++]=p.vx;verts[j++]=-p.vy;verts[j++]=p.vz;verts[j++]=+p.drift;
+      verts[j++]=p.vx;verts[j++]=-p.vy;verts[j++]=p.vz;verts[j++]=p.freeUntil!==undefined?.28:+p.drift;
     }
     gl.bindVertexArray(vao);gl.useProgram(shader);
     gl.uniformMatrix4fv(loc(shader,'vp'),false,vp);gl.uniform1f(loc(shader,'focal'),focal);gl.uniform2f(loc(shader,'halfSize'),gl.drawingBufferWidth*.5,gl.drawingBufferHeight*.5);
