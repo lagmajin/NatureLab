@@ -419,14 +419,6 @@ function finishBloomMask(luma,thresh){
   return a;
 }
 
-function finishBloomMaskAll(luma){
-  const dark=finishBloomMask(luma,.30);
-  const mid=finishBloomMask(luma,.70);
-  const hot=finishBloomMask(luma,.92);
-  const full=finishBloomMask(luma,1.0);
-  return {maskDark:dark,maskMid:mid,maskHot:hot,maskFull:full};
-}
-
 function applyFinish(w,h,t,flash=0){
   const bw=Math.max(64,Math.round(w/8)), bh=Math.max(36,Math.round(h/8));
   if(bloomA.width!==bw||bloomA.height!==bh){
@@ -447,12 +439,8 @@ function applyFinish(w,h,t,flash=0){
     const m=Math.max(r,g,bl);
     if(m>hi)hi=m;
     // Keep only genuinely bright pixels in the bloom source.
-    const all=finishBloomMaskAll(l);
-      const wgt=mask*mask*(1+.35*all.maskHot);
-    out[i]=src[i]*wgt;out[i+1]=src[i+1]*wgt;out[i+2]=src[i+2]*wgt;out[i+3]=255;
-    // second threshold chain: dim pixels below .7 get a little lift so the bloom can
-    // start to grow when the sky is only mid-grey.
-    if(l<.7){ const m2=finishBloomMask(l,.7)*.25; out[i]=src[i]*m2;out[i+1]=src[i+1]*m2;out[i+2]=src[i+2]*m2;out[i+3]=255; }
+    const mask=finishBloomMask(l,.70);
+    const wgt=mask*mask*(1+.35*finishBloomMask(l,.92));
     out[i]=r*wgt;out[i+1]=g*wgt;out[i+2]=bl*wgt;out[i+3]=255;
   }
   const avg=sum/n;
@@ -1022,7 +1010,9 @@ async function openLandscape(bridgeView,winter=false){
     $('#msg').textContent='';
     foreground.load([]);
     const sv=++sceneVersion;
-    setLandscape(bridgeView);
+    invalidateLight();
+    useBridge=bridgeView;
+    window.__bridgeView=bridgeView;
     if(profile)applyWeatherProfile(profile);
     compare(false);
     refresh();
@@ -1034,50 +1024,3 @@ async function openLandscape(bridgeView,winter=false){
 }
 $('#scene').onclick=()=>openLandscape(!useBridge);
 $('#winter').onclick=()=>openLandscape(true,true);
-function setLandscape(bridgeView){
-  invalidateLight();
-  sceneVersion++;
-  window.__sceneVersion=sceneVersion;
-  window.__bridgeView=bridgeView;
-  useBridge=bridgeView;
-  window.__setupDone=true;
-  window.__scenario="storm";
-  scheduleLandscape(bridgeView);
-};
-function scheduleLandscape(bridgeView){
-  window.__landscapePhase="pre-dispatch";
-  window.__landscapeRequest=bridgeView;
-  window.__landVersionAtRequest=window.__landVersion;
-  requestAnimationFrame(()=>{
-    window.__landscapePhase="decoding";
-    (async ()=>{
-      try{
-        if(bridgeView&&bridge.decode)await bridge.decode();
-        window.__landscapePhase="drawing";
-        invalidateLight();
-        let profile;
-        if(winter){
-          const response=await fetch('presets/bridge-snow.json');
-          if(!response.ok)throw new Error('雪の設定を開けませんでした。');
-          profile=await response.json();
-        }
-        window.__landscapePhase="reconstructing";
-        if(video.src){
-          const src=video.src;
-          video.removeAttribute('src');video.load();
-          if(src.startsWith('blob:'))URL.revokeObjectURL(src);
-          canvas.width=scenery.width;canvas.height=scenery.height;
-        }
-        pos=from=0;lengthSec=to=10;
-        $('#msg').textContent='';
-        foreground.load([]);
-        setLandscape(bridgeView);
-        if(profile)applyWeatherProfile(profile);
-        compare(false);
-        refresh();
-        historyReset();
-        window.__landscapePhase="done",window.__sceneVersion=window.__sceneVersion+1;
-      }catch(error){$('#msg').textContent=error.message;window.__landscapePhase="error"}
-    })();
-  });
-}
