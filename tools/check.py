@@ -90,7 +90,7 @@ def check_editor(url,folder):
         saved.value.save_as(config)
         tab.click('#snow')
         assert different(original,snapshot(3.21))
-        snow_profile=json.loads((Path(__file__).resolve().parents[1]/'bridge-snow.json').read_text())
+        snow_profile=json.loads((Path(__file__).resolve().parents[1]/'presets/bridge-snow.json').read_text())
         tab.evaluate('v=>applyWeatherProfile(v)',snow_profile)
         snowy=snapshot(3.21)
         tab.fill('#cover','0')

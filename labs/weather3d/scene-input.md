@@ -43,25 +43,25 @@ CC0 の [Modular Factory Facade](https://polyhaven.com/a/modular_factory_facade)
 [Poly Haven Modular Urban Apartments Facade](https://polyhaven.com/a/modular_urban_apartments_facade) は `prepare_cc0_urban.py` で窓付き壁、張り出したひさし、側壁と屋根へ組み立てられる。前後に段差を付けた3区画の表示形状に対し、風と雨の境界は3個の粗い箱で近似する。実写の街並みをスキャンしたモデルではない。材質の照明や窓は簡易描画。
 
 ```powershell
-python docs/3d-research/prepare_cc0_row_houses.py preview/cc0-row-houses/row-houses.glb preview/cc0-row-houses.json --boundary preview/cc0-row-houses-boundary.json
-python docs/3d-research/capture_mesh_scene.py preview/cc0-row-houses.json preview/cc0-row-houses-storm.mp4 --boundary preview/cc0-row-houses-boundary.json --road-material preview/cc0-asphalt99.json --seconds 12 --fps 30
+python labs/weather3d/prepare_cc0_row_houses.py preview/cc0-row-houses/row-houses.glb preview/cc0-row-houses.json --boundary preview/cc0-row-houses-boundary.json
+python labs/weather3d/capture_mesh_scene.py preview/cc0-row-houses.json preview/cc0-row-houses-storm.mp4 --boundary preview/cc0-row-houses-boundary.json --road-material preview/cc0-asphalt99.json --seconds 12 --fps 30
 ```
 
 ```powershell
-python docs/3d-research/prepare_cc0_facade.py preview/cc0-facade/modular_factory_facade_1k.gltf preview/cc0-factory99.json --boundary preview/cc0-factory99-boundary.json --road-dir preview/cc0-asphalt --road-output preview/cc0-asphalt99.json
-python docs/3d-research/capture_mesh_scene.py preview/cc0-factory99.json preview/cc0-storm99.mp4 --boundary preview/cc0-factory99-boundary.json --road-material preview/cc0-asphalt99.json --seconds 12 --fps 30
+python labs/weather3d/prepare_cc0_facade.py preview/cc0-facade/modular_factory_facade_1k.gltf preview/cc0-factory99.json --boundary preview/cc0-factory99-boundary.json --road-dir preview/cc0-asphalt --road-output preview/cc0-asphalt99.json
+python labs/weather3d/capture_mesh_scene.py preview/cc0-factory99.json preview/cc0-storm99.mp4 --boundary preview/cc0-factory99-boundary.json --road-material preview/cc0-asphalt99.json --seconds 12 --fps 30
 ```
 
 ```powershell
-python docs/3d-research/mesh_to_rain_scene.py scene.ply scene.json --scale 1 --translate 0 0 0
-python docs/3d-research/capture_mesh_scene.py scene.json preview/scene.mp4 --ground ground.json --seconds 9 --fps 30
+python labs/weather3d/mesh_to_rain_scene.py scene.ply scene.json --scale 1 --translate 0 0 0
+python labs/weather3d/capture_mesh_scene.py scene.json preview/scene.mp4 --ground ground.json --seconds 9 --fps 30
 ```
 
 変換には trimesh、NumPy、Pillow が必要。テクスチャがあれば各頂点で一度だけ色を標本化するため、細かな模様や UV 継ぎ目を十分に再現できない。`--faces` に NumPy の面番号配列を渡せば、選択された面だけを変換できる。メッシュの軸方向、縮尺、位置は利用者が事前に確認する。
 
 撮影画角・スケール・場所・天候・露光を合わせた実写との比較は別工程。異なる街並みの動画を使う場合、時間変化などの限定的な指標を比較できても、同じ場面の再現精度や物理的正しさを証明することはできない。
 
-9 秒以上の診断動画なら `python docs/3d-research/compare_scene.py preview/scene.mp4` で、公開されている香港の夜間映像と路面映像 2 本の選択領域を比較できる。雨幕は 100 ms 差分の上下方向相関、路面は高周波成分の 40 ms 差分などを集計する。撮影条件と領域は一致していないため、数値差の原因を雨の物理だけに帰属することはできない。動画と出力 JSON の対象区間も確認する。
+9 秒以上の診断動画なら `python labs/weather3d/compare_scene.py preview/scene.mp4` で、公開されている香港の夜間映像と路面映像 2 本の選択領域を比較できる。雨幕は 100 ms 差分の上下方向相関、路面は高周波成分の 40 ms 差分などを集計する。撮影条件と領域は一致していないため、数値差の原因を雨の物理だけに帰属することはできない。動画と出力 JSON の対象区間も確認する。
 
 試験に用いた万世橋交番の三角形と頂点色は [FUNES Open 3D Architecture Dataset](https://huggingface.co/datasets/FUNESWORLD/open-3d-architecture-dataset) の撮影データの一部から抽出したもの。用途には同データセットのライセンスが適用され、商用利用には別途許可が必要。抽出したメッシュは欠損があり、縮尺・配置も仮設定のため、物理量や実写との形状一致を保証しない。
 ## 屋外音響
@@ -98,7 +98,7 @@ check_mist.py は巻き戻しと、発生源を止めて速度場を固定した
 
 ## 突風で横切る小片
 
-    python docs/3d-research/capture_mesh_scene.py preview/pines.json preview/gustbits.mp4 --background misty_pines --mode storm --sound --seconds 6 --fps 30 --debris 1.3
+    python labs/weather3d/capture_mesh_scene.py preview/pines.json preview/gustbits.mp4 --background misty_pines --mode storm --sound --seconds 6 --fps 30 --debris 1.3
 
 pines.json は空配列。URL の debris または録画の --debris は0〜2。森の既定は1、その他は0.65。0で停止。
 debrisPreset または --debris-preset に forest / urban を指定できる。背景からの既定の選択を上書きする。debrisSeed または --debris-seed は飛来物だけのシード。種類を直接選ぶなら debrisKinds=leaf,film,receipt または --debris-kinds leaf film receipt を使う。

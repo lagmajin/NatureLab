@@ -1,4 +1,16 @@
-# Rain Studio
+# NatureLab
+
+自然現象のシミュレーションと映像合成の実験環境です。
+
+| 場所 | 内容 |
+| --- | --- |
+| [index.html](index.html) · [src/studio](src/studio) | Rain Studio の編集画面、共通の粒子計算と映像合成 |
+| [src/snow](src/snow) | 雪片の運動、氷柱、雪崩 |
+| [labs/weather3d](labs/weather3d) | 3D の風、雨、雲、雷、水面、植生と音響。[森のデモ](labs/weather3d/rain3d-proto.html?mode=storm&bg=misty_pines&showmesh=1) |
+| [presets](presets) · [samples](samples) | 設定 JSON と作例の素材 |
+| [tools](tools) | 動画の書き出しと回帰テスト |
+
+## Rain Studio
 
 雨と雪を映像に重ねるブラウザー用の編集ツールです。素材の処理はローカルで行います。
 
@@ -29,7 +41,7 @@ python -m http.server 8000 --bind 127.0.0.1
 
 ## 前景マスクで物体の奥の雨や雪を隠す
 
-「橋の写真で試す」を選び、「設定を読み込む」で `bridge-mask.json` を開くと、左側の欄干で効果を確認できます。「前景を有効にする」で切り替えます。
+「橋の写真で試す」を選び、「設定を読み込む」で `presets/bridge-mask.json` を開くと、左側の欄干で効果を確認できます。「前景を有効にする」で切り替えます。
 
 1. 素材を開いた後で「前景マスク・追従」を展開し、「輪郭を追加」を押します。
 2. 映像内で物体の縁を順番にクリックします。3〜48点で囲み「輪郭を確定」を押します。枠の端近くは端に吸着します。
@@ -42,7 +54,7 @@ python -m http.server 8000 --bind 127.0.0.1
 
 屋根や手すりには「上面の飛沫・積雪」を少しずつ加えます。実写風の成分に対し、上から見える緩い傾斜の辺に飛沫や雪を描きます。雪では露光時間を短くすると粒がはっきり見え、長くすると移動方向に伸びます。「ピント位置 m」で焦点を合わせる距離を変えます。
 
-「橋の写真で試す」で `bridge-runoff.json` を読み込むと、雨だれと路面の反射がある雨の作例になります。「雪の橋」を押すか、橋の写真で `bridge-snow.json` を読み込むと、橋の欄干と路面に雪が積もります。「路面の積雪」は降り始める前から積もっている雪の量です。雪道には車のわだちが暗いみぞれの筋として残り、雪面には細かなきらめきが入ります。遠景の雪片は近くのものより小さくぼけて見えます。「手前の道幅」と「地平線」で範囲を合わせます。路面は画面に固定されるため、カメラが動く素材では積雪を弱めてください。
+「橋の写真で試す」で `presets/bridge-runoff.json` を読み込むと、雨だれと路面の反射がある雨の作例になります。「雪の橋」を押すか、橋の写真で `presets/bridge-snow.json` を読み込むと、橋の欄干と路面に雪が積もります。「路面の積雪」は降り始める前から積もっている雪の量です。雪道には車のわだちが暗いみぞれの筋として残り、雪面には細かなきらめきが入ります。遠景の雪片は近くのものより小さくぼけて見えます。「手前の道幅」と「地平線」で範囲を合わせます。路面は画面に固定されるため、カメラが動く素材では積雪を弱めてください。
 
 ### 動く物体に合わせる
 
@@ -69,10 +81,10 @@ python -m http.server 8000 --bind 127.0.0.1
 このクラウド環境には Python、Playwright、Chromium、FFmpeg、FFprobe が入っています。別の環境では Python の playwright パッケージと上記の実行ファイルを用意してください。ブラウザーが再生できる形式の動画を使います。
 
 ```sh
-python tools/render.py crossing.mp4 --input samples/crossing.mp4 --profile crossing-snow.json --duration 10 --fps 30
-python tools/render.py runoff.mp4 --profile bridge-runoff.json --duration 12 --fps 60 --height 1080
-python tools/render.py swing.mp4 --input samples/swing.mp4 --profile swing-rain.json --duration 10 --fps 30
-python tools/render.py cabin.mp4 --input samples/alpine.mp4 --profile alpine-snow.json --duration 10 --fps 30
+python tools/render.py crossing.mp4 --input samples/crossing.mp4 --profile presets/crossing-snow.json --duration 10 --fps 30
+python tools/render.py runoff.mp4 --profile presets/bridge-runoff.json --duration 12 --fps 60 --height 1080
+python tools/render.py swing.mp4 --input samples/swing.mp4 --profile presets/swing-rain.json --duration 10 --fps 30
+python tools/render.py cabin.mp4 --input samples/alpine.mp4 --profile presets/alpine-snow.json --duration 10 --fps 30
 python tools/render.py output.mp4 --input input.mp4 --profile rain-settings.json --start 2 --duration 6 --fps 30
 python tools/render.py bridge.mp4 --preset squall --fps 60 --height 1080 --duration 12 --shutter 8.3
 ```
@@ -117,7 +129,7 @@ python tools/calibrate.py steady /path/to/rain.mp4 --minutes 5
 
 ## 粒子シミュレーション
 
-「すれ違い」を開いて「粒子シミュレーション」にチェックを入れます。雨と雪はそれぞれ `particle-rain.json`、`particle-snow.json` でも試せます。実写風の成分に適用されます。2D アニメが100%の状態でオンにすると実写風に切り替わります。従来の設定ファイルを読み込むとオフになります。
+「すれ違い」を開いて「粒子シミュレーション」にチェックを入れます。雨と雪はそれぞれ `presets/particle-rain.json`、`presets/particle-snow.json` でも試せます。実写風の成分に適用されます。2D アニメが100%の状態でオンにすると実写風に切り替わります。従来の設定ファイルを読み込むとオフになります。
 
 各粒に位置・速度を持たせ、重力 9.81 m/s² と速度差に比例する空気抵抗で移動させます。画面に入る前に終端速度に達したと仮定し、粒径や落下速度の設定から抵抗を決めます。風速と風の乱れを変えると追従の遅れが変わります。雪には横揺れが加わります。奥行きの移動は基準距離の周辺に制限しています。
 
@@ -126,12 +138,12 @@ python tools/calibrate.py steady /path/to/rain.mp4 --minutes 5
 ```sh
 node tools/check_particles.cjs
 python tools/check_replay.py --clip crossing --physics --frames 16
-python tools/render.py particles.mp4 --input samples/crossing.mp4 --profile particle-rain.json --start 2 --duration 6 --height 720 --fps 30
+python tools/render.py particles.mp4 --input samples/crossing.mp4 --profile presets/particle-rain.json --start 2 --duration 6 --height 720 --fps 30
 ```
 
 ### 屋根・手すりへの雨の衝突
 
-雨で「粒子シミュレーション」をオンにし、前景の「上面の飛沫・積雪」を上げます。「すれ違い」に `particle-rain.json` を読み込むと動く屋根で確認できます。屋根の端の雨だれは独立に調整できます。
+雨で「粒子シミュレーション」をオンにし、前景の「上面の飛沫・積雪」を上げます。「すれ違い」に `presets/particle-rain.json` を読み込むと動く屋根で確認できます。屋根の端の雨だれは独立に調整できます。
 
 前景付近に接触判定用の粒を別に発生させ、空中と同じ運動計算で進めます。1/120 秒ごとに動く輪郭の上端との距離を調べ、交差時刻を線形補間します。粒径と面に対する相対速度で飛沫の数と初速を決め、重力で落下させます。対象は画面上の緩やかな上面です。画面全体を飛ぶ粒をすべて追って衝突させる処理や、側面・裏面を含む立体的な衝突処理はありません。
 
@@ -139,7 +151,7 @@ python tools/render.py particles.mp4 --input samples/crossing.mp4 --profile part
 
 ### 雪片の着地と定着
 
-「すれ違い」で `particle-snow.json` を読み込みます。前景の「上面の飛沫・積雪」で屋根の雪の見え方を調整できます。
+「すれ違い」で `presets/particle-snow.json` を読み込みます。前景の「上面の飛沫・積雪」で屋根の雪の見え方を調整できます。
 
 粒子モードでは屋根付近に発生させた雪片を風・重力・空気抵抗で動かし、1/120 秒ごとに屋根の座標系へ変換します。積雪の起伏を含む上面を横切ると、その地点に雪片が残ります。着地後は約 0.08 秒で平たくなり、移動・回転・拡大に追従しながら約 0.58 秒で既存の積雪に溶け込みます。屋根の端を外れた雪片は定着しません。
 

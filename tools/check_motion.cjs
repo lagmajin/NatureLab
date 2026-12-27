@@ -1,7 +1,7 @@
 // Deterministic, license-independent tests for the core tracking functions.
 'use strict';
 const assert=require('node:assert/strict');
-const {wideSearch,TextureTracker,maskPose,moveOutline,stabilizeMotion,validKeys}=require('../tracking.js');
+const {wideSearch,TextureTracker,maskPose,moveOutline,stabilizeMotion,validKeys}=require('../src/studio/tracking.js');
 
 assert.equal(validKeys([[0,0,0,1],[.1,.3,.2,.9]]),true);
 for(const bad of [[[.2,0,0,1],[.1,0,0,1]],[[0,0,NaN,1]],[[0,0,0,0]],[[0,0,0,1,181]]]){

@@ -8,7 +8,7 @@ const vm=require('node:vm');
 const root=path.resolve(__dirname,'..');
 const sandbox=vm.createContext({});
 for(const file of ['tracking','rain','atmosphere','surface','contact']){
-  vm.runInContext(fs.readFileSync(path.join(root,file+'.js'),'utf8'),sandbox);
+  vm.runInContext(fs.readFileSync(path.join(root,'src/studio',file+'.js'),'utf8'),sandbox);
 }
 let seed=8976;
 function random(){
@@ -16,7 +16,7 @@ function random(){
   return seed/4294967296;
 }
 const cloud=Array.from({length:9500},()=>Array.from({length:6},random));
-const profile=JSON.parse(fs.readFileSync(path.join(root,'alpine-rain.json')));
+const profile=JSON.parse(fs.readFileSync(path.join(root,'presets/alpine-rain.json')));
 const shape=profile.foreground[0];
 function draw(weather,subject=shape){
   let depth=0;

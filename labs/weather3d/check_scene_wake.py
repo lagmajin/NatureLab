@@ -1,7 +1,7 @@
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 import json
-url=Path('docs/3d-research/rain3d-proto.html').resolve().as_uri()+'?mode=storm'
+url=Path('labs/weather3d/rain3d-proto.html').resolve().as_uri()+'?mode=storm'
 boxes=[{'min':[-8,0,4],'max':[-5,5.25,8]},{'min':[5,0,6],'max':[8,4.5,10]}]
 with sync_playwright() as p:
  b=p.chromium.launch(executable_path=p.chromium.executable_path,args=['--enable-unsafe-swiftshader','--ignore-gpu-blocklist'])

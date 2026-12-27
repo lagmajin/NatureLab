@@ -1,6 +1,6 @@
 # 雷の周囲照明の検証シーン
 
-`python docs/3d-research/lightning_scene.py` で `preview/lightning-return.json` があれば使用し、なければ同じ乱数種の放電を生成する。空気、雲、地面、樹木の簡易な独立シーンを10秒の無音動画にする。既存の森・雨レンダラとの統合は行っていない。
+`python labs/weather3d/lightning_scene.py` で `preview/lightning-return.json` があれば使用し、なければ同じ乱数種の放電を生成する。空気、雲、地面、樹木の簡易な独立シーンを10秒の無音動画にする。既存の森・雨レンダラとの統合は行っていない。
 
 帰還雷撃の接続成分から最大約24区間を抽出し、到達時刻と発光包絡を与える。地面は平面、樹冠は球の集合でレイ交差を解き、各光源の距離減衰とLambertの余弦項を評価する。影や樹木の幹、葉の透過は含まない。空気には視線上3点で距離減衰とBeerの減衰を評価する等方性の単一散乱を使う。係数は画面表示用。固定された空間の各光源の応答を事前に保存して時間変化する強度で重ねる。雲は画面上の滑らかな密度と光源位置周辺の広いカーネルを使った表示近似で、3D雲の多重散乱や熱放射を解いていない。幾何スケールと光源強度の校正は未実施。
 
@@ -10,7 +10,7 @@
 
 ## 雷単体の再生
 
-リポジトリ直下で Python と NumPy、SciPy、Pillow、opencv-python、ffmpeg を用意し、`python docs/3d-research/lightning_flash.py` を実行する。接続済みの preview/lightning-return.json がなければシミュレーションから生成する。
+リポジトリ直下で Python と NumPy、SciPy、Pillow、opencv-python、ffmpeg を用意し、`python labs/weather3d/lightning_flash.py` を実行する。接続済みの preview/lightning-return.json がなければシミュレーションから生成する。
 
 [NOAA の負極性対地雷の解説](https://www.noaa.gov/jetstream/lightning/how-lightning-is-created/jetstream-max-lightning-process-keeping-in-step) を基に、冒頭は同じ主経路を約67 ms後に再利用する例。30 fpsの各発光フレームには瞬間の代表値を使い、露光積分や後続リーダーの再計算はしていない。80フレーム目以降は初撃だけを成長順、帰還、減衰の順に異なる時間倍率で表示する。
 
@@ -50,7 +50,7 @@ ground_profile の行は断面最高K、熱域半径m、前線半径m、最大Pa
 
 ## 雷鳴
 
-リポジトリ直下で python docs/3d-research/lightning_thunder.py --distance 300 --scatter 0.42 を実行。既定は同じ seed の preview/lightning-return.json と shock.mp4 を使用。30 fps の第30・32フレームが初撃と後続撃。音が収まるまで夜空を保持し、スローは無音。WAV と MP4 を出力する。
+リポジトリ直下で python labs/weather3d/lightning_thunder.py --distance 300 --scatter 0.42 を実行。既定は同じ seed の preview/lightning-return.json と shock.mp4 を使用。30 fps の第30・32フレームが初撃と後続撃。音が収まるまで夜空を保持し、スローは無音。WAV と MP4 を出力する。
 
 thunder(segments,times,energy) は雷の格子から独立したオフライン合成。各線分の両端 xyz [m]、発生秒、相対音源の基準となる J/m を渡す。Y上、X右、耳間18 cm、343 m/s。到着時刻と距離減衰を左右別に計算。地面の鏡像と任意の拡散残響を含む。出力は相対値。CLIのみ高域調整とピーク正規化を行うため距離間の音圧比較には生出力を使う。
 
@@ -58,7 +58,7 @@ thunder(segments,times,energy) は雷の格子から独立したオフライン�
 
 ## 圧力波形から合成する距離比較
 
-既存の preview/lightning-return.json と preview/shock.mp4 がある状態で python docs/3d-research/compare_thunder.py を実行。pressure.mp4 と pressure.wav に180 m、2 kmの順で同じ映像と共通ゲインの音を収録。近景と遠景の違いは聴取位置のみ。下段は出力波形。従来の lightning_thunder.py 単体実行は旧パルス比較用。thunder の pressures は (過圧配列, Hz) のリスト、stroke_ids は線分ごとの参照先。
+既存の preview/lightning-return.json と preview/shock.mp4 がある状態で python labs/weather3d/compare_thunder.py を実行。pressure.mp4 と pressure.wav に180 m、2 kmの順で同じ映像と共通ゲインの音を収録。近景と遠景の違いは聴取位置のみ。下段は出力波形。従来の lightning_thunder.py 単体実行は旧パルス比較用。thunder の pressures は (過圧配列, Hz) のリスト、stroke_ids は線分ごとの参照先。
 
 移動格子の圧力を固定半径6 cmへ線形補間し、大気圧を引く。初撃と後続撃を各500 µsまで計算。100 Pa超の先頭を幾何学的到達に合わせ、末尾80 µsを窓処理。10 MHzから帯域制限して再標本化する。枝は初撃と同じ波形を電流分率で縮小。区間合成は[雷鳴の観測研究](https://www.nmt.edu/academics/ees/theses/2013t_johnson_rl.pdf)を参考にした。200 m刻みの代表距離に応じた時間伸長 (d/0.06)^0.25、低域通過、拡散残響は近似。遠方まで非線形伝搬を解いたものではなく絶対音圧にも未校正。
 
@@ -66,7 +66,7 @@ thunder(segments,times,energy) は雷の格子から独立したオフライン�
 
 ## 非線形伝播と大気吸収 weather.mp4
 
-python docs/3d-research/compare_thunder.py --temp 20 --rh 70 --study で上記入力から再現。thunder の atmosphere 辞書を省くと旧版。気温から音速、[ISO 9613-1](https://cdn.standards.iteh.ai/samples/17426/3a2d69b767024b74805b83b063a91445/ISO-9613-1-1993.pdf)から標準気圧での吸収を計算し、最小位相フィルタで近似する。20℃、相対湿度70%では100/1000/4000 Hzで0.22/4.98/23.09 dB/km。
+python labs/weather3d/compare_thunder.py --temp 20 --rh 70 --study で上記入力から再現。thunder の atmosphere 辞書を省くと旧版。気温から音速、[ISO 9613-1](https://cdn.standards.iteh.ai/samples/17426/3a2d69b767024b74805b83b063a91445/ISO-9613-1-1993.pdf)から標準気圧での吸収を計算し、最小位相フィルタで近似する。20℃、相対湿度70%では100/1000/4000 Hzで0.22/4.98/23.09 dB/km。
 
 [非線形音響の解説](https://www.arauacustica.com/files/publicaciones_relacionados/pdf_esp_198.pdf)を参考に、負圧符号の変数 u=−p に対し遅延時間軸で Burgers 方程式を Godunov 法で解いた。幾何減衰を除いた有効距離は6 cmから100 mまで円筒、その先は球面の減衰重みを積分。出力振幅は従来の線分ごとの距離減衰。初撃・後続撃別に200 m刻みで共有し、枝の強さは計算後に掛ける。空気吸収は最後に一括適用するため伝播中の相互作用は未解決。強い近傍衝撃への弱非線形近似、数値拡散、気象の一様性にも限界がある。
 
@@ -86,7 +86,7 @@ python docs/3d-research/compare_thunder.py --temp 20 --rh 70 --study で上記�
 
 ## 距離情報付きの枝別比較
 
-python docs/3d-research/compare_branch_pressure.py で branch-ab.mp4、同名の WAV と CSV を生成。前述の ref.wav に加えて [Thunder, Very Close, No Rain, C.wav by InspectorJ (www.jshaw.co.uk) of Freesound.org](https://freesound.org/people/InspectorJ/sounds/321654/) の公開HQプレビューを48 kHzステレオPCMに変換し preview/inspector.wav とする。録音は分析のみ。50 mは撮影者の概算、Huntの2500 ftは発光との時差に基づく概算。後者は調整に使用済み。録音の左端はそれぞれ0.60秒と3.70秒。機材・気象・電流・形状は不一致。
+python labs/weather3d/compare_branch_pressure.py で branch-ab.mp4、同名の WAV と CSV を生成。前述の ref.wav に加えて [Thunder, Very Close, No Rain, C.wav by InspectorJ (www.jshaw.co.uk) of Freesound.org](https://freesound.org/people/InspectorJ/sounds/321654/) の公開HQプレビューを48 kHzステレオPCMに変換し preview/inspector.wav とする。録音は分析のみ。50 mは撮影者の概算、Huntの2500 ftは発光との時差に基づく概算。後者は調整に使用済み。録音の左端はそれぞれ0.60秒と3.70秒。機材・気象・電流・形状は不一致。
 
 OFFは共通圧力で非線形伝播後に強度を配分。ONは1オクターブ4区分で圧力を先に配分。16区分も確認。20℃、70%、反射1.5、3秒、補正あり。左右のパワー合算、既述の3帯域比の平均絶対誤差は約50 mで17.69→17.67ポイント、762 mで1.303→1.302。50 mでは実録の高域51.09%に対しON34.40%。伝播の距離代表値は最短100 mで近距離に限界がある。2 kmは合成のみ。
 

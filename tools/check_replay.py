@@ -54,7 +54,7 @@ def check(frames, clip='alpine', physics=False):
         timelines = {}
         for mode in ['rain','snow']:
             name = 'particle' if physics and clip == 'crossing' else clip
-            config = json.loads((root/f'{name}-{mode}.json').read_text())
+            config = json.loads((root/'presets'/f'{name}-{mode}.json').read_text())
             if physics:
                 config['physics'] = True
             page.evaluate('v=>applyWeatherProfile(v)',config)

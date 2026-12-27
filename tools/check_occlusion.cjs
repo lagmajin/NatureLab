@@ -1,6 +1,6 @@
 'use strict';
 const assert=require('node:assert/strict');
-const {TextureTracker,validIntervals,inInterval,editIntervals,bridgeHidden}=require('../tracking.js');
+const {TextureTracker,validIntervals,inInterval,editIntervals,bridgeHidden}=require('../src/studio/tracking.js');
 
 for(const bad of [null,4,[[NaN,1]],[[0,Infinity]],[[1,1]],[[0,1],[1,2]],[[2,3],[0,1]],[[0,2],[1,3]],[[0,1,2]]]){
   assert.equal(validIntervals(bad),false);

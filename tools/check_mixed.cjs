@@ -1,7 +1,7 @@
 'use strict';
 const vm=require('node:vm'),fs=require('node:fs'),assert=require('node:assert/strict');
 for(const file of ['mixed','storm'])
-  vm.runInThisContext(fs.readFileSync(__dirname+'/../'+file+'.js','utf8'));
+  vm.runInThisContext(fs.readFileSync(__dirname+'/../src/studio/'+file+'.js','utf8'));
 for(const speed of [7,11,15]){
   for(const rebound of [.1,.24,.55]){
     const h=6.9;
@@ -58,7 +58,7 @@ for(let k=0;k<500;k++){
   assert.equal(stormEvent(input+1.41,.5).light,0);
 }
 console.log('Three rebounds, energy loss, wet-bulb blend, seamless noise and 500 flashes passed');
-vm.runInThisContext(fs.readFileSync(__dirname+'/../rainbow.js','utf8'));
+vm.runInThisContext(fs.readFileSync(__dirname+'/../src/studio/rainbow.js','utf8'));
 const primaryRed=bowRay(42.35),secondaryRed=bowRay(50.15);
 assert(primaryRed.rgb[0]>primaryRed.rgb[2]&&secondaryRed.rgb[0]>secondaryRed.rgb[2]);
 assert(primaryRed.rgb[0]>secondaryRed.rgb[0]);
@@ -69,8 +69,8 @@ for(let i=0;i<1000;i++){
   assert.equal(sandTravel(time,-60,.8),-sandTravel(time,60,.8));
 }
 console.log('Rainbow ordering, dark band and reversible sand transport passed');
-for(const file of ['tracking','winter'])
-  vm.runInThisContext(fs.readFileSync(__dirname+'/../'+file+'.js','utf8'));
+for(const file of ['tracking','../snow/winter'])
+  vm.runInThisContext(fs.readFileSync(__dirname+'/../src/studio/'+file+'.js','utf8'));
 const shape={depth:2,points:[[.2,.1],[.6,.1],[.6,.5],[.2,.5]],keys:[[0,0,0,1,0],[1,.1,.2,2,90]]};
 assert.equal(lowerLip(shape.points,.5,1000,500),.5);
 assert.equal(lowerLip(shape.points,.7,1000,500),null);

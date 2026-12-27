@@ -755,7 +755,7 @@ async function openGondola(swing,crossing=false){
     // Static development servers may not support byte-range seeks. A local
     // blob keeps sample tracking identical to the user's file-import path.
     const [response,media]=await Promise.all([
-      fetch(name+(snow?'-snow.json':'-rain.json')),fetch('samples/'+name+'.mp4')
+      fetch('presets/'+name+(snow?'-snow.json':'-rain.json')),fetch('samples/'+name+'.mp4')
     ]);
     if(!media.ok)throw new Error('サンプル動画を開けませんでした。');
     if(!response.ok)throw new Error('設定を開けませんでした。');
@@ -1007,7 +1007,7 @@ async function openLandscape(bridgeView,winter=false){
     if(bridgeView)await bridge.decode();
     let profile;
     if(winter){
-      const response=await fetch('bridge-snow.json');
+      const response=await fetch('presets/bridge-snow.json');
       if(!response.ok)throw new Error('雪の設定を開けませんでした。');
       profile=await response.json();
     }
@@ -1057,7 +1057,7 @@ function scheduleLandscape(bridgeView){
         invalidateLight();
         let profile;
         if(winter){
-          const response=await fetch('bridge-snow.json');
+          const response=await fetch('presets/bridge-snow.json');
           if(!response.ok)throw new Error('雪の設定を開けませんでした。');
           profile=await response.json();
         }

@@ -1,6 +1,6 @@
 # 3D電位場による放電経路の試作
 
-`python docs/3d-research/lightning_dbm.py --seed 31` で動画と経路JSONを生成する。NumPy、SciPy、Pillow、ffmpeg が必要。
+`python labs/weather3d/lightning_dbm.py --seed 31` で動画と経路JSONを生成する。NumPy、SciPy、Pillow、ffmpeg が必要。
 
 36³の等間隔格子で、地面を電位0、上面と放電路を1、側面をゼロ法線勾配とする。自由セルのラプラス方程式を赤黒Gauss–Seidelで反復し、最大残差が2×10⁻⁴未満になるまで各成長ごとに解く。放電路に隣接する6近傍セルから、電位差の二乗と隣接する放電セル数に比例して次のセルを抽選する。同一乱数種は同一結果を返す。閾値、電荷分布、上向きリーダー、時間と電流は含めない。
 

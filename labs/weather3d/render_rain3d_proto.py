@@ -1,4 +1,4 @@
-"""Render two research frames of the 3D rain prototype (docs/3d-research)."""
+"""Render two research frames of the 3D rain prototype (labs/weather3d)."""
 import json, os, sys
 from pathlib import Path
 from playwright.sync_api import sync_playwright

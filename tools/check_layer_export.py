@@ -11,7 +11,7 @@ from render import local_app
 
 def export(name,height,fps,duration,folder):
     root=Path(__file__).resolve().parents[1]
-    profile=json.loads((root/'particle-rain.json').read_text())
+    profile=json.loads((root/'presets/particle-rain.json').read_text())
     profile['layer']=dict(kind=name,dry=False,gain=82,x=52)
     profile['lightning']=name=='clouds'
     if name=='hail':
@@ -39,7 +39,7 @@ def export(name,height,fps,duration,folder):
 def static_check(name,height,fps,duration):
     """Without ffmpeg, render real frames in the browser and check the layer."""
     root=Path(__file__).resolve().parents[1]
-    profile=json.loads((root/'particle-rain.json').read_text())
+    profile=json.loads((root/'presets/particle-rain.json').read_text())
     profile['layer']=dict(kind=name,dry=False,gain=82,x=52)
     profile['lightning']=name=='clouds'
     if name=='hail':

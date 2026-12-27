@@ -1,6 +1,6 @@
 # Learned relaxation for rain and lightning
 
-Run in docs/3d-research. The two switches are independent and default to full.
+Run in labs/weather3d. The two switches are independent and default to full.
 For the browser use windMode=neural. The periodic FFT branch stays exact.
 For standalone lightning use lightning_attachment.py --potential-mode neural.
 The forest capture uses the existing full tree or solves the neural tree before loading the page.

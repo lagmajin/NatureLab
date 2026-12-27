@@ -1,7 +1,7 @@
 // Generated rotating texture with known pixel coordinates. No footage required.
 'use strict';
 const assert=require('node:assert/strict');
-const {TextureTracker,moveOutline,maskPose,validKeys,stabilizeMotion}=require('../tracking.js');
+const {TextureTracker,moveOutline,maskPose,validKeys,stabilizeMotion}=require('../src/studio/tracking.js');
 const box=[[.25,.25],[.75,.25],[.75,.75],[.25,.75]];
 const upright=[0,0,0,1],tilted=[1,0,0,1,90];
 assert.ok(validKeys([upright,tilted]));

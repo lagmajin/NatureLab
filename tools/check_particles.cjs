@@ -1,7 +1,7 @@
 const assert=require('node:assert/strict');
 const vm=require('node:vm');
 const fs=require('node:fs');
-vm.runInThisContext(fs.readFileSync(__dirname+'/../particles.js','utf8'));
+vm.runInThisContext(fs.readFileSync(__dirname+'/../src/studio/particles.js','utf8'));
 const still={x:0,y:0,z:0,vx:0,vy:0,vz:0};
 advanceParticle(still,.01,0,8,0,0,0,0,5,false);
 assert(still.vy>.097 && still.vy<.099);

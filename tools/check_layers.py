@@ -9,7 +9,7 @@ from render import local_app
 
 def verify(kind, frames, fps, dry, height):
     root=Path(__file__).resolve().parents[1]
-    profile=json.loads((root/'particle-rain.json').read_text())
+    profile=json.loads((root/'presets/particle-rain.json').read_text())
     profile['lightning']=kind=='clouds'
     profile['layer']=dict(kind=kind,dry=dry,gain=83,x=44)
     if kind=='ice':

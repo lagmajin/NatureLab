@@ -2,7 +2,7 @@
 <html lang="ja">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Rain Studio</title>
+<title>NatureLab · Rain Studio</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#101215;color:#e2e6eb;font:14px system-ui;--a:#99e8d6}header,footer,.row{display:flex;align-items:center;gap:14px}header{padding:16px 3%;border-bottom:1px solid #31353b}strong{font-size:21px;letter-spacing:2px}i{color:var(--a);font-size:24px}small,output,time{font:12px monospace;color:#aeb9c6}button,.file{cursor:pointer;border:1px solid #383f46;background:#22272e;color:inherit;font:inherit;border-radius:7px;padding:9px 16px}button:hover,.file:hover{border-color:var(--a)}.active,#save{background:var(--a);color:#102824;font-weight:bold}main{display:grid;grid-template-columns:minmax(0,1fr) 300px;max-width:1800px;margin:auto}section,aside{padding:26px}aside{background:#191c21;border-left:1px solid #31353b;min-height:90vh}canvas{display:block;width:100%;height:min(56vh,49vw);object-fit:contain;background:#080a0c;margin:16px 0}input{accent-color:var(--a);width:100%;margin:10px 0;cursor:pointer}output,#save,#info,#reset{margin-left:auto}h3{margin:26px 0 16px;font-size:14px}aside label{display:block;margin:18px 0}.row button{flex:1}#seek{height:24px}footer{margin-top:18px}#name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#reset{font-size:12px}#msg{color:var(--a);margin-top:14px}button:disabled{opacity:.5}header select{background:#22272e;color:inherit;border:1px solid #383f46;border-radius:7px;padding:8px 6px;font:12px system-ui}#undo,#redo{padding:9px 11px;font-size:15px;line-height:1}
 #shortcuts{display:block;margin-top:12px;line-height:1.7}
@@ -190,20 +190,20 @@ input:focus-visible,button:focus-visible,summary:focus-visible{outline:2px solid
 </div>
 <small>WebM · 30 fps 目標 · リアルタイム収録<br>MP4 · 30／60 fps · 1 フレームずつ H.264 で符号化</small>
 </aside></main>
-<script src="surface.js"></script>
-<script src="rain.js"></script>
-<script src="particles.js"></script>
-<script src="atmosphere.js"></script>
-<script src="contact.js"></script>
-<script src="collisions.js"></script>
-<script src="tracking.js"></script>
-<script src="foreground.js"></script>
-<script src="mixed.js"></script>
-<script src="storm.js"></script>
-<script src="rainbow.js"></script>
-<script src="winter.js"></script>
-<script src="weather.js"></script>
-<script src="mp4.js"></script>
-<script src="studio.js"></script>
-<script src="profiles.js"></script>
+<script src="src/studio/surface.js"></script>
+<script src="src/studio/rain.js"></script>
+<script src="src/studio/particles.js"></script>
+<script src="src/studio/atmosphere.js"></script>
+<script src="src/studio/contact.js"></script>
+<script src="src/studio/collisions.js"></script>
+<script src="src/studio/tracking.js"></script>
+<script src="src/studio/foreground.js"></script>
+<script src="src/studio/mixed.js"></script>
+<script src="src/studio/storm.js"></script>
+<script src="src/studio/rainbow.js"></script>
+<script src="src/snow/winter.js"></script>
+<script src="src/studio/weather.js"></script>
+<script src="src/studio/mp4.js"></script>
+<script src="src/studio/studio.js"></script>
+<script src="src/studio/profiles.js"></script>
 </html>

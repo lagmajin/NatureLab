@@ -1,7 +1,7 @@
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 import base64,subprocess,json
-url=Path('docs/3d-research/rain3d-proto.html').resolve().as_uri()+'?mode=storm&bg=vignaioli_night'
+url=Path('labs/weather3d/rain3d-proto.html').resolve().as_uri()+'?mode=storm&bg=vignaioli_night'
 boxes=[{'min':[-8,0,4],'max':[-5,5.25,8.0]},{'min':[5,0,6],'max':[8,4.5,10]}]
 ground={'positions':[-8,.02,1,8,.02,1,0,0,7,8,.02,1,8,.02,13,0,0,7,8,.02,13,-8,.02,13,0,0,7,-8,.02,13,-8,.02,1,0,0,7]}
 with sync_playwright() as p:

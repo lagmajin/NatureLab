@@ -1,6 +1,6 @@
 """Render short motion clips and measure frame-to-frame flicker for the 3D rain prototype.
 
-Run: python docs/3d-research/render_rain3d_motion.py [rain|storm|bg|storm-bg ...]
+Run: python labs/weather3d/render_rain3d_motion.py [rain|storm|bg|storm-bg ...]
 
 For each preset this script renders 48 frames at 30 fps (t = 1.000 .. 2.567 s):
   - renders/rain3d-motion-<tag>.webm           short VP9 clip (640x360)

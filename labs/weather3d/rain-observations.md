@@ -7,7 +7,7 @@
 Python、Playwright と Chromium を用い、リポジトリのルートで以下を実行する。
 
 ```powershell
-python docs/3d-research/check_rain_motion.py preview --verify-jma --sensitivity
+python labs/weather3d/check_rain_motion.py preview --verify-jma --sensitivity
 ```
 
 通常雨と豪雨の JSON、CSV、診断画像を出力する。オフラインでは --verify-jma を外す。検査の終了コードは実装の整合性を示し、観測との一致は保証しない。storm-observations.json の verticalTrend が direction_mismatch なら強風時の変化方向が少なくとも一方で異なる。
@@ -39,7 +39,7 @@ rain3d-proto.html から各ファイルのファクトリに設定と WebGL の�
 
 ### 実写と同じ計算で比較
 
-プロジェクト直下から python docs/3d-research/capture_weather.py、続いて python docs/3d-research/compare_weather.py。v67 の比較には preview/storm67.mp4 も使用。参照映像は v67 の香港夜景、v62 の Bexley 駅と Gnangarra の路面。夜景は強風で 15 秒、ほかは 2.8 秒から各 3 秒。路面は全条件で 2.8 秒と 6.6 秒から各 2 秒。上下相関は 100 ms 離れた輝度の変化が街灯周辺の上端と下端でどれだけ似ているかを表す。実写の雨量・画角・被写体距離は一致しない。
+プロジェクト直下から python labs/weather3d/capture_weather.py、続いて python labs/weather3d/compare_weather.py。v67 の比較には preview/storm67.mp4 も使用。参照映像は v67 の香港夜景、v62 の Bexley 駅と Gnangarra の路面。夜景は強風で 15 秒、ほかは 2.8 秒から各 3 秒。路面は全条件で 2.8 秒と 6.6 秒から各 2 秒。上下相関は 100 ms 離れた輝度の変化が街灯周辺の上端と下端でどれだけ似ているかを表す。実写の雨量・画角・被写体距離は一致しない。
 
 |条件|上下相関|差分 RMS（8 bit）|路面の変化面積率 %|
 |---|---:|---:|---|
@@ -184,7 +184,7 @@ v62 と同じ実写、時間窓、領域で compare_road_video.py を実行。�
 
 ## v63　反射の持続と斜めの着水
 
-v62 と同じ実写・領域・時間窓を使用。リポジトリ直下で python docs/3d-research/compare_road_video.py を実行すると preview/storm61.mp4 ～ storm63.mp4 と実写の統計を比較できる。
+v62 と同じ実写・領域・時間窓を使用。リポジトリ直下で python labs/weather3d/compare_road_video.py を実行すると preview/storm61.mp4 ～ storm63.mp4 と実写の統計を比較できる。
 
 |比較条件|変化面積率（前半 / 後半）|40 ms 相関（前半 / 後半）|
 |---|---|---|
@@ -250,7 +250,7 @@ check_rain_motion.py の direction.json は同じ濡れた格子中心に落下�
 
 診断画面の「24秒を検査」後、変形（deformation）と姿勢（attitude）を別々に切替可能。各値は fixed（基準軸比または鉛直）、instant（積分ステップ冒頭の相対風から求めた目標に即時更新）、lag（v58 と同じ緩和）。既定は両方 lag。時定数は (18 + 12D) ms、D は mm。姿勢を切り替えても変形の目標に用いる動圧は同じ規則で計算する。これにより傾きの適用有無が、変形の目標式まで同時に切り替えることを避けた。実際の粒子軌道・相対風は各条件で変化する。
 
-再現は python docs/3d-research/check_rain_motion.py preview/v59 --response-controls。response-controls.json のキーは変形-姿勢。各セルは 2 mm / 3 mm の順、単位は m/s。強風時・地上 1 m を下向きに通過した粒径 ±0.1 mm の平均。風の乱数は 9173。
+再現は python labs/weather3d/check_rain_motion.py preview/v59 --response-controls。response-controls.json のキーは変形-姿勢。各セルは 2 mm / 3 mm の順、単位は m/s。強風時・地上 1 m を下向きに通過した粒径 ±0.1 mm の平均。風の乱数は 9173。
 
 | 変形 ＼ 姿勢 | 固定 | 即時 | 遅延 |
 |---|---:|---:|---:|

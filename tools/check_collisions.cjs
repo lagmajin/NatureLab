@@ -1,6 +1,6 @@
 const vm=require('node:vm'),fs=require('node:fs'),assert=require('node:assert/strict');
 for(const file of ['tracking','contact','particles','collisions'])
-  vm.runInThisContext(fs.readFileSync(__dirname+'/../'+file+'.js','utf8'));
+  vm.runInThisContext(fs.readFileSync(__dirname+'/../src/studio/'+file+'.js','utf8'));
 const points=[[.1,.5],[.9,.5],[.9,.8],[.1,.8]];
 const trace=(age,extra={},x=500)=>traceRoof({points,depth:2,...extra},1000,1000,0,age,x,450,100,5,0,0,0,0);
 assert.equal(trace(.09).elapsed,null);

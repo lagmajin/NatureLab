@@ -492,7 +492,7 @@ v12 の画像の弱点は、雨が暗い空の前でも均一に白く光るこ�
 ### 16.1 使った素材
 
 - **Vignaioli Night**（作者 Greg Zaal、Poly Haven）。雨の夜のイタリアの広場のパノラマ HDRI です。CC0（パブリックドメイン）なので、クレジットも商用利用の許可も要りません。出典: https://polyhaven.com/a/vignaioli_night
-- 2K の `.hdr` を `docs/3d-research/bg/vignaioli_night.hdr` に置きました（6.8 MB）。出典とライセンスは `bg/README.md` にあります。
+- 2K の `.hdr` を `labs/weather3d/bg/vignaioli_night.hdr` に置きました（6.8 MB）。出典とライセンスは `bg/README.md` にあります。
 
 ### 16.2 変更点
 
@@ -596,7 +596,7 @@ v12 の画像の弱点は、雨が暗い空の前でも均一に白く光るこ�
 
 ## 19. 豪雨プリセット + HDRI 背景（vignaioli_night）の組み合わせ
 
-`?mode=storm&bg=vignaioli_night` で描画して確認しました（`docs/3d-research/renders/rain3d-storm-bg-frame1.png` / `-frame2.png`）。
+`?mode=storm&bg=vignaioli_night` で描画して確認しました（`labs/weather3d/renders/rain3d-storm-bg-frame1.png` / `-frame2.png`）。
 
 ### 19.1 組み合わせの確認（調整前）
 
@@ -1288,7 +1288,7 @@ v19 の石畳を、豪雨プリセット 2 通りで描画して確認しまし�
 ### 32.1 変更点
 
 1. **背景 HDRI を 2K から 4K にしました。**
-   - `docs/3d-research/bg/vignaioli_night.hdr` を 2048×1024（6.8 MB）から 4096×2048（26.9 MB）に差し替えました。同じ Poly Haven の Vignaioli Night（CC0）の 4K 版です。出典と URL は `bg/README.md` を更新しました。
+   - `labs/weather3d/bg/vignaioli_night.hdr` を 2048×1024（6.8 MB）から 4096×2048（26.9 MB）に差し替えました。同じ Poly Haven の Vignaioli Night（CC0）の 4K 版です。出典と URL は `bg/README.md` を更新しました。
    - パノラマの内容は同じなので、`BG_ROT`・`BG_GAIN`・追加光源 `BG_AUXL` の座標はそのまま使えます。`rain3d-proto.html` の読み込みコードは変えていません（サイズは自由に読めます）。
 2. **窓の明かりをわずかに揺らすようにしました（`skyCol` の HDRI の枝）。**
    - パノラマを格子（`tuv · (180, 90)`、4K で 1 マス約 23 px）に切り、マスの番号から乱数 `h1` を出します。`won = step(0.40, h1(cell+1.3))` で、約 60% のマスだけ揺らします。
@@ -2062,7 +2062,7 @@ v39 の見た目は変えず、動きの確認用の道具を足しました。4
 
 ### 45.1 追加したもの
 
-- スクリプト: `render_rain3d_motion.py`。使い方: `python docs/3d-research/render_rain3d_motion.py [rain|storm|bg|storm-bg ...]`。引数を省くと 4 条件を描きます。
+- スクリプト: `render_rain3d_motion.py`。使い方: `python labs/weather3d/render_rain3d_motion.py [rain|storm|bg|storm-bg ...]`。引数を省くと 4 条件を描きます。
 - クリップ: `renders/rain3d-motion.webm`、`rain3d-motion-storm.webm`、`rain3d-motion-bg.webm`、`rain3d-motion-storm-bg.webm`。640×360、VP9、30 fps、48 コマ、CRF 22（171 / 330 / 216 / 397 KB）。
 - ちらつきマップ: `renders/rain3d-motion-flicker.png`、`rain3d-motion-storm-flicker.png`、`rain3d-motion-bg-flicker.png`、`rain3d-motion-storm-bg-flicker.png`。
   - 左: 時間方向の 2 階差分の平均 `|I(t+1) − 2I(t) + I(t−1)|`（/255）。

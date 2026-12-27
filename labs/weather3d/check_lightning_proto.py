@@ -1,6 +1,6 @@
 """Numeric image checks for the lightning prototype renders (chapter 8).
 
-Run: python docs/3d-research/check_lightning_proto.py
+Run: python labs/weather3d/check_lightning_proto.py
 Measures sky brightness, clipping, cloud texture, core continuity, and
 the wet-road reflection from the two PNG frames.
 """
