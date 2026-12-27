@@ -29,6 +29,7 @@ html,body{margin:0;background:#000}canvas{display:block}
 <script src="rain-outdoor.js"></script>
 <script src="../../src/snow/flight.js"></script>
 <script src="../../src/snow/canopy.js"></script>
+<script src="../../src/snow/drift-probe.js"></script>
 <script src="../../src/snow/transport.js"></script>
 <script src="../../src/npr/style.js"></script>
 <script src="snow-view.js"></script>
@@ -1630,6 +1631,7 @@ window.rainLightning=lightning;
 const trees=!!pineMesh;
 const snowView=snowMode?createSnowView({gpu,shoots:pineMesh?.shoots,windModel,terrain:groundHeightSamples||new Float32Array(128*96),
   trunks:trees?pineRoots:[],stepHz,options:setting}):null;
+window.driftProfile=()=>snowView?.profile();
 window.snowBudget=()=>snowView?.budget();
 const sceneView=physicsOptions.get('showmesh')==='1'
   ? createRainSceneView(gl,program,trees||stones?[...(sceneMeshes||[]),...(trees?[pineMesh,...(snowMode?[pineSnowCaps(pineMesh.shoots)]:[])]:[]),...(stones?[stones]:[])]:sceneMeshes,[mainRT,reflRT],{

@@ -69,3 +69,13 @@ node tools/check_fir.cjs で同じ 6 本を比較。1.3 m 以上の 3 本で平�
 --powder 1 では [雪の跳躍輸送](https://research-groups.usask.ca/hydrology/documents/pubs/papers/pomeroy_gray_1990.pdf) を参考に開始摩擦速度を snowThreshold + 0.33 × snowWet とする。この補間は仮定。粒径 65〜150 µm と 180〜380 µm を混ぜ、球の抵抗から反復計算した終端速度と局所風、相関時間 0.095 秒の鉛直速度変動で飛行を計算。highKg は地表から再飛散し雪面より 25 cm 以上高い位置にある質量。枝の落雪は含まない。
 
 [地吹雪の光学](https://www.cambridge.org/core/journals/journal-of-glaciology/article/optical-properties-of-blowing-snow/AA274EC9138CD78CE33480E56A234C8E) を参考に消散効率 2、氷密度 917 kg/m³ とした。質量消散係数 3/(917D) を直径 D m ごとに使い、64×48×48 格子上で水平方向だけ平滑化。地吹雪を点描画から外し、枝からの塊は逆に濃度場から外す。--powder 0 は旧飛散則と粒径一律の消散を比較する設定。描画格子は共通。粒子数の違いで乱数の消費順も変わる。現地の視程や鉛直濃度分布への校正、非球形の散乱、昇華は未実施。
+
+## 係数固定の外部比較
+
+雪のキャプチャでは動画と同じ場所に .drift.json を出す。driftProfile() は助走後の物理ステップごとに、地表起源の粒子だけを現地雪面からの高さ別に集計する。高さ区間は m で [0,0.1)、[0.1,0.2)、[0.2,0.3)、[0.4,0.6)、[0.9,1.1)、[1.4,1.6)、[1.9,2.1)。全水平面積を使い、空の時刻も分母に含む。range2m は平均消散係数から求めた 2% コントラストの等価視程（m、ゼロ消散なら null）。降雪、枝からの落雪、木や霧による遮蔽を含む映像の視程とは異なる。
+
+[ポールマルタンの強い地吹雪](https://www.cambridge.org/core/journals/journal-of-glaciology/article/contributions-to-the-glaciology-of-the-antarctic/E903FE58D977163D9ACC1C9B5CE14C08) の 5 cm、1 m での濃度約 32、7 g/m³ と視程 10〜20 m を参考にする。比較条件は misty_pines、--mode snow --sound --seconds 8 --fps 30 --setback 1.55 --aim-y .8 --fov 48 --wind-mode neural。--snow-temp -6 --snow-wet 0 の場合は 27.72、0.198 g/m³、--snow-temp 1.5 --snow-wet .7 の場合は 11.31、0.040 g/m³。1 m の等価視程はそれぞれ 716 m、4499 m。風速、吹走距離、観測高さの一致しない参考比較で、視程の一致率には換算しない。
+
+node tools/check_drift.cjs で平坦面の感度試験。風速は初期雪面の 0.5 m 上で指定、対数分布、平均鉛直風ゼロ、6 秒助走、8 秒集計。14 m/s では 16 m から 64 m に吹走距離を延ばすと 1 m の濃度は 0.026 から 0.828 g/m³ へ増える。5 cm では両方 480 g/m³ を超える。風速を上げても濃度の鉛直分布が一致するとは限らない。
+
+node tools/check_moore.cjs [出力.json] で [Moore (2002) 表 4.1、4.2](https://www.academia.edu/128924257/Mechanical_behavior_of_coniferous_trees_subjected_to_wind_loading) のオレゴン州の別個体 2 本、横方向の測定がある 21 枝と比較。切り枝試験に合わせ取付点を固定し、基部径が最も近いモデル枝を選ぶ。物性・形状・減衰の再調整は行わない。個別の枝長や葉量は一致せず、21 件に対して異なるモデル枝は 11 本。平均絶対誤差 0.425 Hz、二乗平均平方根誤差 0.503 Hz。長さで選んだ前節の試験とは別条件。

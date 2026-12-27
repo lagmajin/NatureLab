@@ -27,7 +27,7 @@ function createSnowView({gpu,shoots=[],windModel,terrain,trunks,stepHz,options})
     gl.activeTexture(gl.TEXTURE15);gl.bindTexture(gl.TEXTURE_3D,dust);
     gl.uniform1i(loc(p,'snowDust'),15);gl.activeTexture(gl.TEXTURE0);
   }
-  let tick,model,canopy;
+  let tick,model,canopy,probe;
   const pose=new Float32Array((branches?.current.w||1)*4),loads=new Float32Array(pose.length*5);
   const loadMap=gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D,loadMap);
@@ -36,7 +36,7 @@ function createSnowView({gpu,shoots=[],windModel,terrain,trunks,stepHz,options})
   function reset(){
     fluid.restore(initial);if(trees)branches.restore(trees);
     tick=-2*fluid.hz;config.canopy=canopy=branches&&shoots.length?createCanopySnow(shoots,options('branchSnow',.21,0,1),{tempC:options('snowTemp',-2,-40,8),wetness:options('snowWet',.2,0,1)}):null;
-    model=snowTransport(config);
+    model=snowTransport(config);probe=driftProbe(config);
   }
   reset();
   function seek(t){
@@ -54,6 +54,7 @@ function createSnowView({gpu,shoots=[],windModel,terrain,trunks,stepHz,options})
         gl.bindFramebuffer(gl.FRAMEBUFFER,null);
       }
       model.step(1/fluid.hz,tick/fluid.hz,snowWindSampler(grid,fluid.inspect(true)),pose);
+      if(tick>=0)probe.sample(model);
     }
     if(canopy){
       for(const l of canopy.limbs){loads[4*l.id]=l.sag;loads[4*l.id+1]=l.kg/l.cap;}
@@ -178,7 +179,7 @@ void main(){
     }
     gl.bindVertexArray(null);gl.disable(gl.BLEND);gl.disable(gl.DEPTH_TEST);gl.depthMask(true);
   }
-  return {seek,draw,map,bindDust,budget:()=>model.budget(),get activity(){return model.activity;}};
+  return {seek,draw,map,bindDust,profile:()=>probe.report(),budget:()=>model.budget(),get activity(){return model.activity;}};
 }
 const powderGLSL=`
 uniform highp sampler3D snowDust;

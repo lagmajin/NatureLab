@@ -212,6 +212,8 @@ def main():
                 args.output.with_suffix('.tracks.json').write_text(json.dumps(dict(fps=args.fps,frames=tracks)))
             if budgets and budgets[0]:
                 print('Snow budget:' if args.mode=='snow' else 'Basin budget:',json.dumps(budgets),flush=True)
+            if args.mode=='snow':
+                args.output.with_suffix('.drift.json').write_text(json.dumps(page.evaluate('driftProfile()'),indent=2))
             print('Tree motion:',page.evaluate('windModel.branches?.stats'),flush=True)
             print('Fragments:',page.evaluate('windModel.fragments?.stats'),flush=True)
             if args.mode!='snow':print('Water (mm³):', page.evaluate('rainWaterMM3()'), flush=True)
