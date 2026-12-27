@@ -23,7 +23,7 @@ def main():
     ap.add_argument('--no-reflections',action='store_true',help='omit reflected sound paths only')
     ap.add_argument('--fragment-trace',action='store_true',help='write screen-space fragment tracks and mass ratios')
     ap.add_argument('--debris-preset',choices=['forest','urban','supporting'])
-    ap.add_argument('--debris-kinds',nargs='+',choices=['grass','leaf','twig','fleck','seed','bark',
+    ap.add_argument('--debris-kinds',nargs='+',choices=['cone','grass','leaf','twig','fleck','seed','bark',
                     'paper','receipt','carton','film','wrapper','can','litter','fluff','fiber','shell','insect','sand','mud','bubble','mist','aerosol'])
     ap.add_argument('--supporting', action='store_true', help='add secondary particles to the scene preset')
     ap.add_argument('--debris-seed',type=int,default=19341)
@@ -47,6 +47,7 @@ def main():
     ap.add_argument('--pressure-iterations',type=int,help='fixed-gain wind control, 16..512')
     ap.add_argument('--field-probe',action='store_true')
     ap.add_argument('--lightning', action='store_true', help='enable the standalone lightning demonstration')
+    ap.add_argument('--tree-model',choices=['legacy','beam'],default='beam')
     ap.add_argument('--snow-temp', type=float, default=-2)
     ap.add_argument('--snow-wet', type=float, default=.2)
     ap.add_argument('--style',choices=('natural','anime','illustration'),default='natural')
@@ -84,7 +85,7 @@ def main():
         ap.error('road material must contain color, normal and height')
     if boundary is not None and (not isinstance(boundary,list) or not boundary):
         ap.error('boundary must be a nonempty array of min/max boxes')
-    params = dict(snowTemp=args.snow_temp,snowWet=args.snow_wet,style=args.style,windMode=args.wind_mode,lightning=1 if args.lightning else 0, mode=args.mode, mesh='voxel', occupancy='texture', showmesh=1, bg=args.background,
+    params = dict(treeModel=args.tree_model,snowTemp=args.snow_temp,snowWet=args.snow_wet,style=args.style,windMode=args.wind_mode,lightning=1 if args.lightning else 0, mode=args.mode, mesh='voxel', occupancy='texture', showmesh=1, bg=args.background,
                   setback=args.setback,fov=args.fov, aimX=args.aim_x, aimY=args.aim_y,
                   dropVariety=args.drop_variety, micro=args.micro, subgrid=args.subgrid, grime=args.grime, farRain=args.far_rain,
                   lens=1 if args.lens=='on' else 0, lensDrops=args.lens_drops, lensFog=args.lens_fog,

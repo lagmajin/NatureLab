@@ -34,12 +34,16 @@ function createCanopySnow(shoots,initialCover=.55,{tempC=-2,wetness=.2}={}){
       const acc=Math.hypot(state[i+2]-l.vx,state[i+3]-l.vz)/dt;
       l.vx=state[i+2];l.vz=state[i+3];
       // Equivalent damped bending mode with a distributed gravitational load.
-      const stiffness=snowSpring(l.length);
+      const beam=main.beam,stiffness=beam?.k??snowSpring(l.length);
       const mass=l.kg+l.water;
-      const target=Math.min(.45*l.length,mass*9.81*.6/stiffness);
-      const omega=Math.sqrt(stiffness/(.25+.45*mass));
-      l.rate=(l.rate+dt*omega*omega*(target-l.sag))/(1+dt*.64*omega);
-      l.sag+=dt*l.rate;maxSag=Math.max(maxSag,l.sag);
+      const target=Math.min(.45*l.length,mass*9.81*(beam?.s1??.6)/stiffness);
+      const omega=Math.sqrt(stiffness/((beam?.m2??.25)+(beam?.s2??.45)*mass));
+      const steps=beam?Math.max(4,Math.ceil(dt*omega*3)):1;
+      const sub=dt/steps;
+      for(let n=0;n<steps;n++){
+        l.rate=(l.rate+sub*omega*omega*(target-l.sag))/(1+sub*.64*omega);
+        l.sag+=sub*l.rate;
+      }maxSag=Math.max(maxSag,l.sag);
       const len=Math.hypot(x,z);
       const dy=.035*Math.sin(l.id*3.7+t*6)*Math.min(1,len*5)-.42*len-l.sag;
       function pose(dst,p,w){

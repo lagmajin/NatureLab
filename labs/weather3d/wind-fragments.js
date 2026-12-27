@@ -2,6 +2,7 @@
 // (kg/m²), drag and wet response, not measured material coefficients.
 // Length range, aspect ratio, areal mass, drag, flexibility, buoyancy, tint.
 const fragmentTypes={
+  cone:[.068,.112,.64,1.55,.95,.05,0,[.69,.39,.15]],
   litter:[.012,.049,.51,.076,1.3,.88,1,[.55,.32,.13]],
   fluff:[.006,.024,.77,.004,1.8,1,1,[.93,.95,.88]],
   fiber:[.016,.063,.034,.019,1.2,.94,1,[.66,.62,.54]],
@@ -33,7 +34,7 @@ function createFragmentDynamics({mulberry,amount=1,seed=19341,kinds=fragmentPres
   shutter=1/60,obstacles=[],canopy=[],supply,source,capacity=96}){
   const airborne=kinds.filter(k=>!['mud','bubble','mist','aerosol'].includes(k));
   const impacts=kinds.some(k=>['mud','bubble','aerosol'].includes(k));
-  let bodies=[],stats={byKind:{},aerosol:0,mud:0,bubble:0,emitted:0,tree:0,wall:0,ground:0,water:0,drift:0,caught:0,released:0,absorbedKg:0,peakMassRatio:1};
+  let bodies=[],stats={rolledM:0,byKind:{},aerosol:0,mud:0,bubble:0,emitted:0,tree:0,wall:0,ground:0,water:0,drift:0,caught:0,released:0,absorbedKg:0,peakMassRatio:1};
   function spawn(kind,x,y,z,vx,vy,vz,id){
     const r=mulberry(id),[lo,hi,aspect,density,cd,flex,floats,tint]=fragmentTypes[kind];
     const length=lo+(hi-lo)*r()**1.75,width=length*aspect*(.8+.4*r());
@@ -45,6 +46,10 @@ function createFragmentDynamics({mulberry,amount=1,seed=19341,kinds=fragmentPres
       cooldown:0,hold:null,
       phase,angle:phase,roll:r()*6.28,spin:(r()-.5)*(6+19*flex),
       color:tint.map(c=>c*(.63+.48*r())),age:0,mode:'air',life:6+r()*4};
+    if(kind==='cone'&&source){
+      p.y=.16+r()*.28;p.z=1.75+1.65*r();p.x=-Math.sign(vx)*(.65+r()*.32)*p.z;
+      p.vx=vx*.53;p.vy=-.55;p.vz=(r()-.3)*.63;
+    }
     if(kind==='sand'){p.y=.045+.09*r();p.vy=.28+r()*.7;p.life=1.5;}
     if(kind==='bubble'){p.mode='water';p.life=.25+1.2*r();}
     if(kind==='mud')p.life=.24+.28*r();
@@ -145,7 +150,7 @@ function createFragmentDynamics({mulberry,amount=1,seed=19341,kinds=fragmentPres
     if(source&&bodies.length<capacity&&amount>0&&airborne.length){
       const r=mulberry(Math.imul(Math.round(t/dt),7331)+seed);
       const src=source(t,r);
-      if(src&&r()<dt*amount*src.rate){
+      if(src&&r()<dt*amount*(airborne.length===1&&airborne[0]==='cone'?.52:src.rate)){
         spawn(airborne[Math.floor(r()*airborne.length)],...src.pos,...src.velocity,Math.floor(r()*4294967296));
       }
     }
@@ -165,12 +170,24 @@ function createFragmentDynamics({mulberry,amount=1,seed=19341,kinds=fragmentPres
       p.cooldown-=dt;
       if(p.hold&&attached(p,air,dt)){p.age+=dt;continue;}
       if(p.kind==='bubble'&&depth<=.002){p.life=0;continue;}
-      const radius=p.kind==='can'?p.width*.5:.002;
+      const radius=p.kind==='can'||p.kind==='cone'?p.width*.5:.002;
       const floor=bed+radius,wet=depth>.002&&p.floats;
       const n=Math.max(2,Math.ceil(dt*Math.hypot(p.vx,p.vz)/.05)),h=dt/n;
       for(let j=0;j<n;j++){
         p.age+=h;
-        if(p.mode==='water'&&wet){
+        if(p.kind==='cone'&&p.mode==='ground'&&p.y<=floor+.018){
+          // Approximate rolling inertia, with extra dissipation in standing water.
+          const dx=air[0]-p.vx,dz=air[2]-p.vz;
+          const k=.61*p.cd*p.area*Math.hypot(dx,dz)*h/(1.45*p.mass);
+          p.vx+=dx*k/(1+k);p.vz+=dz*k/(1+k);
+          const speed=Math.hypot(p.vx,p.vz);
+          const slip=Math.max(0,1-h*(.52+22*depth)/Math.max(.001,speed));
+          p.vx*=slip;p.vz*=slip;
+          p.y=floor+.06*radius*Math.sin(7*p.roll);p.vy=0;
+          if(speed>.03)p.angle=Math.atan2(p.vz,p.vx)+Math.PI/2+.12*Math.sin(p.roll);
+          const travel=speed*slip*h;
+          p.roll+=travel/radius;p.spin=0;stats.rolledM+=travel;
+        }else if(p.mode==='water'&&wet){
           const f=1-Math.exp(-h*13);
           p.vx+=(current[0]-p.vx)*f;p.vz+=(current[1]-p.vz)*f;
           p.y=floor+depth;p.vy=0;p.spin*=Math.exp(-3*h);
@@ -208,10 +225,11 @@ function createFragmentDynamics({mulberry,amount=1,seed=19341,kinds=fragmentPres
           const mode=wet?'water':'ground';
           if(mode!==p.mode)stats[mode]++;
           p.y=floor+(wet?depth:0);
-          if(mode==='ground'&&p.vy< (p.kind==='sand'?-.18:-1.4)&&p.flex<.3){
+          if(mode==='ground'&&p.kind!=='cone'&&p.vy< (p.kind==='sand'?-.18:-1.4)&&p.flex<.3){
             p.vy*=p.kind==='sand'?-.58:-.24;p.vx*=.62;p.vz*=.62;p.spin*=-.62;
           }else{
-            if(p.mode==='air'){p.vx*=.16;p.vz*=.16;p.spin*=.3;}
+            if(p.mode==='air'&&p.kind!=='cone'){p.vx*=.16;p.vz*=.16;p.spin*=.3;}
+            if(p.kind==='cone'&&p.mode==='air'){p.vx*=.81;p.vz*=.81;}
             p.mode=mode;p.vy=0;
           }
         }
@@ -239,7 +257,7 @@ function fragmentGeometry(bodies,shutter,t){
       const c=Math.cos(a),s=Math.sin(a),u=Math.sin(b),v=Math.cos(b);
       const light=(.58+.42*p.dryMass/p.mass)*(air?.047:.026)*(.52+1.2*Math.abs(v*s));
       const emit=([l,w,d],tone=1)=>{
-        l*=L;w*=W;d*=air||can?W:.002;
+        l*=L;w*=W;d*=air||can||kind==='cone'?W:.002;
         const x=air?c*l-s*(w*v-d*u):c*l-s*w;
         const y=air?s*l+c*(w*v-d*u):d;
         const z=air?w*u+d*v:s*l+c*w;
@@ -247,6 +265,21 @@ function fragmentGeometry(bodies,shutter,t){
           ...p.color.map(q=>light*q*tone),alpha/steps);
       };
       function tri(a,b,c,h){emit(a,h);emit(b,h);emit(c,h);}
+      if(kind==='cone'){
+        const ring=(j,k)=>{
+          const f=j/8,q=k*Math.PI/5+.26*j+(air?0:p.roll);
+          const radius=(.46-.19*f)*Math.pow(Math.max(0,Math.sin(Math.PI*f)),.43);
+          return [f-.5,radius*Math.cos(q),radius*Math.sin(q)];
+        };
+        for(let j=0;j<8;j++)for(let k=0;k<10;k++){
+          const v=ring(j,k),u=ring(j,k+1),tip=ring(j+1,k);
+          const light=1.4+.7*Math.cos(p.roll+k*.628+j*.26);
+          tri(v,u,tip,light);tri(u,ring(j+1,k+1),tip,light*.58);
+          const ridge=tip.map((x,i)=>i?x*1.29:x+.052);
+          tri(v,u,ridge,light*1.34);
+        }
+        continue;
+      }
       if(kind==='bubble'){
         const rim=(i,r)=>[r*Math.cos(i*Math.PI/6),r*Math.sin(i*Math.PI/6),.2];
         for(let i=0;i<12;i++){

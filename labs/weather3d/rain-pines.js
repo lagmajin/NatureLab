@@ -4,7 +4,7 @@ const pineRoots=[[-3.15,4.7,9,.19],[4.65,6,10,.24],[-2.75,7.35,11,.22],[1.35,7.1
 function pineBlocks(){
   return pineRoots.map(([x,z,h])=>({trunk:true,min:[x,0,z],max:[x+.001,h,z+.001]}));
 }
-function rainPines(){
+function rainPines(beamMode=true){
   const shoots=[],positions=[],colors=[],flex=[],tips=pineRoots.flatMap(([x,z,h])=>[x,.72*h,z]);
   let tree=-1,anchor=-1;
   let seed=852;
@@ -54,13 +54,17 @@ function rainPines(){
       const start=trunk(y),tip=add(start,dir,l),soft=.5+rand()*.55;
       anchor=y;tips.push(...tip);
       const joint={tree,id:tips.length/3-1,y};
-      shoots.push({...joint,start,end:tip,f:0,g:soft,radius:.025});
-      limb(start,tip,.039,.006,0,soft,5);
+      const length=l*Math.hypot(...dir),r=pineRadius(length),twigs=[];
+      const scale=beamMode?1:soft;
+      const main={...joint,start,end:tip,f:0,g:scale,radius:r,length};
+      shoots.push(main);
+      limb(start,tip,r,.30*r,0,scale,5);
       for(let i=0;i<18;i++){
-        const t=.15+.84*rand(),base=add(start,dir,l*t),f=t*soft;
+        const t=.15+.84*rand(),base=add(start,dir,l*t),f=t*scale;
         const end=add(add(base,side,(i%2?1:-1)*(.14+rand()*.42)*(1.3-t)),dir,.23);
         end[1]+=.15-rand()*.36;
-        limb(base,end,.012,.004,f,f+.21,3);
+        twigs.push([t,Math.hypot(...end.map((v,j)=>v-base[j]))]);
+        limb(base,end,.005,.002,f,f+.21,3);
         // A capsule encloses the needles of each twig, not every triangle.
         shoots.push({...joint,start:base,end,f,g:f+.21,radius:.086});
         for(let k=0;k<25;k++){
@@ -69,12 +73,16 @@ function rainPines(){
           tri(p,add(p,side,.027),q,[b*.66,b,b*.78],w,w,w+.09);
         }
       }
+      if(beamMode)main.beam=pineBranch(length,twigs,r);
     }
   }
   return {positions,colors,flex,tips,shoots};
 }
 
-function pineSprings({gl,makeRT,program,fsVS,bindTarget,drawFullscreen,loc},fluid,tips){
+function pineSprings({gl,makeRT,program,fsVS,bindTarget,drawFullscreen,loc},fluid,tips,shoots){
+  const modes=shoots?treeModes(pineRoots,shoots):null;
+  const state=new Float32Array(tips.length/3*4),air=new Float32Array(state.length);
+  const loads=new Map();
   const n=tips.length/3,alloc=()=>makeRT(n,1,false,true),vao=gl.createVertexArray();
   let a=alloc(),b=alloc();
   const solve=program(fsVS,`#version 300 es
@@ -104,6 +112,7 @@ void main(){
     target=1.86*air.xz/(8.+length(air));
     omega=mix(2.75,4.1,fract(.33+float(i)*.618034));
   }
+  ${modes?'state=vec4(air.xz,length(air.xz),0.);return;':''}
   vec2 v=old.zw+(omega*omega*(target-old.xy)-(crown?.52:.33)*omega*old.zw)/30.;
   state=vec4(old.xy+v/30.,v);
 }`);
@@ -114,12 +123,20 @@ void main(){
     gl.bindFramebuffer(gl.FRAMEBUFFER,null);
   }
   return {
-    step(){
+    step(limbs){
+      if(modes&&limbs)for(const l of limbs)loads.set(l.id,l.kg+l.water);
       gl.bindVertexArray(vao);gl.disable(gl.RASTERIZER_DISCARD);bindTarget(b);
       gl.useProgram(solve);fluid.bind(solve);
       gl.uniform3fv(loc(solve,'tips[0]'),tips);
       gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,a.tex);
-      drawFullscreen();[a,b]=[b,a];
+      drawFullscreen();
+      if(modes){
+        gl.readPixels(0,0,n,1,gl.RGBA,gl.FLOAT,air);
+        modes.step(state,air,loads);
+        gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+        gl.bindTexture(gl.TEXTURE_2D,a.tex);
+        gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,n,1,gl.RGBA,gl.FLOAT,state);
+      }else [a,b]=[b,a];
       gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.enable(gl.RASTERIZER_DISCARD);
     },
     bind(p){
@@ -128,7 +145,14 @@ void main(){
     },
     get current(){return a;},
     snapshot(){const dst=alloc();copy(a,dst);return dst;},
-    restore(src){copy(src,a);},
+    restore(src){
+      copy(src,a);
+      if(modes){
+        gl.bindFramebuffer(gl.FRAMEBUFFER,src.fbo);
+        gl.readPixels(0,0,n,1,gl.RGBA,gl.FLOAT,state);
+        gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+      }
+    },
     free(rt){gl.deleteTexture(rt.tex);gl.deleteFramebuffer(rt.fbo);}
   };
 }

@@ -91,3 +91,10 @@ const before=extra.stats.aerosol;
 for(let i=1;i<=60;i++)extra.step(i/30,1/30);
 assert(extra.stats.aerosol<before&&extra.stats.live===0);
 console.log('impact source, aerosol decay and bubble lifetime passed');
+
+const cones=createFragmentDynamics({mulberry,kinds:['cone'],supply:ps=>ps.map(()=>({
+  air:[-6,0,0],bed:0,current:[0,0],depth:0}))});
+const pod=cones.spawn('cone',1,.28,3,-2,0,0,9);
+for(let i=0;i<30;i++)cones.step(i/30,1/30);
+assert(pod.mode==='ground'&&cones.stats.rolledM>.5&&cones.sample(1).data.every(Number.isFinite));
+console.log('pine cone rolls on contact');

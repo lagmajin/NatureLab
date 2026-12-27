@@ -44,7 +44,7 @@ function createSnowView({gpu,shoots=[],windModel,terrain,trunks,stepHz,options})
     const goal=Math.floor(t*fluid.hz+1e-7);
     if(goal<tick)reset();
     while(tick<goal){
-      tick++;windModel.driveWind(tick*stepHz/fluid.hz);branches?.step();
+      tick++;windModel.driveWind(tick*stepHz/fluid.hz);branches?.step(canopy?.limbs);
       if(canopy){
         gl.bindFramebuffer(gl.FRAMEBUFFER,branches.current.fbo);
         gl.readPixels(0,0,branches.current.w,1,gl.RGBA,gl.FLOAT,pose);
