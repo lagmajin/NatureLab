@@ -26,18 +26,21 @@ function createSnowView({gpu,shoots=[],windModel,terrain,trunks,stepHz,options})
     gl.uniform1i(loc(p,'snowDust'),15);gl.activeTexture(gl.TEXTURE0);
   }
   let tick,model,canopy;
-  const pose=new Float32Array((branches?.current.w||1)*4),loads=new Float32Array(pose.length/2);
+  const pose=new Float32Array((branches?.current.w||1)*4),loads=new Float32Array(pose.length*2);
   const loadMap=gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D,loadMap);
-  gl.texStorage2D(gl.TEXTURE_2D,1,gl.RG32F,loads.length/2,1);
+  gl.texStorage2D(gl.TEXTURE_2D,1,gl.RGBA32F,pose.length/4,2);
   for(const k of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,k,gl.NEAREST);
   function reset(){
     fluid.restore(initial);if(trees)branches.restore(trees);
-    tick=-2*fluid.hz;config.canopy=canopy=branches&&shoots.length?createCanopySnow(shoots,options('branchSnow',.55,0,1)):null;
+    tick=-2*fluid.hz;config.canopy=canopy=branches&&shoots.length?createCanopySnow(shoots,options('branchSnow',.21,0,1),{tempC:options('snowTemp',-2,-40,8),wetness:options('snowWet',.2,0,1)}):null;
     model=snowTransport(config);
   }
   reset();
   function seek(t){
+    // Second row retains the pose from the preceding displayed frame.
+    loads.set(pose,pose.length);
+    for(let i=0;i<pose.length;i+=4){loads[i+2]=loads[i];loads[i+3]=loads[i+1];}
     const goal=Math.floor(t*fluid.hz+1e-7);
     if(goal<tick)reset();
     while(tick<goal){
@@ -50,9 +53,9 @@ function createSnowView({gpu,shoots=[],windModel,terrain,trunks,stepHz,options})
       model.step(1/fluid.hz,tick/fluid.hz,snowWindSampler(grid,fluid.inspect(true)),pose);
     }
     if(canopy){
-      for(const l of canopy.limbs){loads[2*l.id]=l.sag;loads[2*l.id+1]=l.kg/l.cap;}
+      for(const l of canopy.limbs){loads[4*l.id]=l.sag;loads[4*l.id+1]=l.kg/l.cap;}
       gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,loadMap);
-      gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,loads.length/2,1,gl.RG,gl.FLOAT,loads);
+      gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,pose.length/4,2,gl.RGBA,gl.FLOAT,loads);
     }
     gl.disable(gl.RASTERIZER_DISCARD);gl.bindVertexArray(null);
     // Trilinear splat of suspended mass (kg/m³), for optics only.

@@ -2,12 +2,18 @@
 
 // World metres, positive Y up. Each joint carries one snow reservoir.
 // Twig capsules are binned anew from the current spring pose each tick.
-function createCanopySnow(shoots,initialCover=.55){
+// Equivalent distributed-load spring. Reference: 2 m spruce, 4 kg, 75–80 cm.
+function snowSpring(length){return 4*9.81*.6/.775*(2/Math.max(.45,length))**3;}
+function createCanopySnow(shoots,initialCover=.55,{tempC=-2,wetness=.2}={}){
+  const warm=Math.max(0,Math.min(1,(tempC+4.2)/4.2));
+  const adhesion=.34+.45*warm+.2*wetness;
+  const thaw=Math.max(0,tempC);
+  const stick=adhesion/(1+.4*thaw);
   const limbs=[],byID=new Map(),bins=new Map(),wind=[0,0,0];
   for(const s of shoots){
     if(!byID.has(s.id)){
       const length=Math.hypot(...s.end.map((v,i)=>v-s.start[i]));
-      const cap=.32*length;
+      const cap=2*length*(.68+.32*adhesion);
       const limb={id:s.id,length,cap,kg:initialCover*cap*(.71+.28*Math.sin(s.id*39.71)),
         sag:0,rate:0,lock:0,twigs:[],vx:0,vz:0};
       byID.set(s.id,limb);limbs.push(limb);
@@ -27,8 +33,8 @@ function createCanopySnow(shoots,initialCover=.55){
       const acc=Math.hypot(state[i+2]-l.vx,state[i+3]-l.vz)/dt;
       l.vx=state[i+2];l.vz=state[i+3];
       // Equivalent damped bending mode with a distributed gravitational load.
-      const stiffness=28/Math.max(.45,l.length)**2;
-      const target=Math.min(.34*l.length,l.kg*9.81*.6/stiffness);
+      const stiffness=snowSpring(l.length);
+      const target=Math.min(.45*l.length,l.kg*9.81*.6/stiffness);
       const omega=Math.sqrt(stiffness/(.25+.45*l.kg));
       l.rate=(l.rate+dt*omega*omega*(target-l.sag))/(1+dt*.64*omega);
       l.sag+=dt*l.rate;maxSag=Math.max(maxSag,l.sag);
@@ -53,10 +59,13 @@ function createCanopySnow(shoots,initialCover=.55){
       }
       sample(...main.b,wind);
       const speed=Math.hypot(...wind),load=l.kg/l.cap;
-      const stress=speed+.18*Math.min(24,acc)+1.8*load;
+      // Wind onset from Tokamachi cedar; instantaneous release hazard is illustrative.
+      const windExcess=Math.max(0,speed-.8);
+      const hazard=.039*windExcess**2*(.35+load)*(1+.055*Math.min(24,acc))
+        /(1+1.7*wetness)+.12*thaw*(.5+wetness);
       l.lock-=dt;
-      if(l.lock>0||load<.05||stress<6.8+1.45*Math.sin(l.id*7.13))continue;
-      const kg=l.kg*(.42+.43*random());
+      if(l.lock>0||load<.005||random()>=-Math.expm1(-hazard*dt))continue;
+      const kg=l.kg*(.19+.41*random());
       l.kg-=kg;shed+=kg;lastShed+=kg;events++;l.lock=.55+random();
       const n=Math.ceil(kg/.0018);
       for(let j=0;j<n;j++){
@@ -66,7 +75,7 @@ function createCanopySnow(shoots,initialCover=.55){
       }
     }
   }
-  function intercept(p,x0,y0,z0){
+  function intercept(p,x0,y0,z0,random){
     const dx=p.x-x0,dy=-p.y-y0,dz=p.z-z0;
     const n=Math.max(1,Math.ceil(Math.max(Math.abs(dx),Math.abs(dy),Math.abs(dz))/.07));
     for(let j=1;j<=n;j++){
@@ -79,11 +88,12 @@ function createCanopySnow(shoots,initialCover=.55){
         if((x-a[0]-u*f)**2+(y-a[1]-v*f)**2+(z-a[2]-w*f)**2>s.r*s.r)continue;
         const l=byID.get(s.id);
         if(l.kg+p.kg>l.cap)continue;
+        if(random()>stick*(1-l.kg/l.cap))return false;
         l.kg+=p.kg;captured+=p.kg;return true;
       }
     }
     return false;
   }
   return {initial,limbs,update,intercept,get lastShed(){return lastShed;},
-    budget:()=>({initialBranchKg:initial,branchKg:sum(),captured,shed,events,maxSag})};
+    budget:()=>({tempC,wetness,stick,initialBranchKg:initial,branchKg:sum(),captured,shed,events,maxSag})};
 }

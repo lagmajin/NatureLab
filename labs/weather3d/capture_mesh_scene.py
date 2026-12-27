@@ -22,9 +22,10 @@ def main():
     ap.add_argument('--first-order',action='store_true',help='disable double reflections and edge diffraction')
     ap.add_argument('--no-reflections',action='store_true',help='omit reflected sound paths only')
     ap.add_argument('--fragment-trace',action='store_true',help='write screen-space fragment tracks and mass ratios')
-    ap.add_argument('--debris-preset',choices=['forest','urban'])
+    ap.add_argument('--debris-preset',choices=['forest','urban','supporting'])
     ap.add_argument('--debris-kinds',nargs='+',choices=['grass','leaf','twig','fleck','seed','bark',
-                    'paper','receipt','carton','film','wrapper','can'])
+                    'paper','receipt','carton','film','wrapper','can','litter','fluff','fiber','shell','insect','sand','mud','bubble','mist','aerosol'])
+    ap.add_argument('--supporting', action='store_true', help='add secondary particles to the scene preset')
     ap.add_argument('--debris-seed',type=int,default=19341)
     ap.add_argument('--no-pool-wind',action='store_true')
     ap.add_argument('--debris',type=float,help='windborne debris, 0 to 2')
@@ -46,6 +47,8 @@ def main():
     ap.add_argument('--pressure-iterations',type=int,help='fixed-gain wind control, 16..512')
     ap.add_argument('--field-probe',action='store_true')
     ap.add_argument('--lightning', action='store_true', help='enable the standalone lightning demonstration')
+    ap.add_argument('--snow-temp', type=float, default=-2)
+    ap.add_argument('--snow-wet', type=float, default=.2)
     ap.add_argument('--style',choices=('natural','anime','illustration'),default='natural')
     ap.add_argument('--mode', choices=('storm','rain','drizzle','snow'), default='storm')
     ap.add_argument('--aim-x', type=float, default=.5)
@@ -81,7 +84,7 @@ def main():
         ap.error('road material must contain color, normal and height')
     if boundary is not None and (not isinstance(boundary,list) or not boundary):
         ap.error('boundary must be a nonempty array of min/max boxes')
-    params = dict(style=args.style,windMode=args.wind_mode,lightning=1 if args.lightning else 0, mode=args.mode, mesh='voxel', occupancy='texture', showmesh=1, bg=args.background,
+    params = dict(snowTemp=args.snow_temp,snowWet=args.snow_wet,style=args.style,windMode=args.wind_mode,lightning=1 if args.lightning else 0, mode=args.mode, mesh='voxel', occupancy='texture', showmesh=1, bg=args.background,
                   setback=args.setback,fov=args.fov, aimX=args.aim_x, aimY=args.aim_y,
                   dropVariety=args.drop_variety, micro=args.micro, subgrid=args.subgrid, grime=args.grime, farRain=args.far_rain,
                   lens=1 if args.lens=='on' else 0, lensDrops=args.lens_drops, lensFog=args.lens_fog,
@@ -99,6 +102,7 @@ def main():
         params['debrisPreset']=args.debris_preset
     if args.debris_kinds:
         params['debrisKinds']=','.join(args.debris_kinds)
+    if args.supporting: params['supporting']=1
     params['debrisSeed']=args.debris_seed
     if args.debris is not None:
         if not 0<=args.debris<=2:ap.error("debris must be 0 to 2")

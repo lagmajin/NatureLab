@@ -2,6 +2,7 @@
 // the wind and rain boundary. This is not a replacement for scene materials.
 function createRainSceneView(gl, program, meshes, targets, {surfaceGLSL='',mist=null,lightning=null,micro=0,curtainGLSL='',bindDensity=null,treeFlow="",bindTree=null,waterLevel=null,snowMode=false,bindDust=null,soil=null}={}) {
   if (!meshes?.length) return null;
+  let lastVP=null,lastTime=0;
   const vertex = `#version 300 es
 precision highp float;
 layout(location=0) in vec3 position;
@@ -11,12 +12,12 @@ uniform mat4 vp;
 layout(location=3) in vec3 branch;
 layout(location=4) in vec4 pebbleNormal;
 out vec4 rockNormal;
-uniform highp sampler2D branchState,branchLoad;out vec2 snowData;
+uniform highp sampler2D branchState,branchLoad;out vec2 snowData;out vec4 priorClip;uniform mat4 priorVP;uniform float priorTime;
 ${treeFlow}
 uniform float time;
 out vec3 world,vertexAlbedo;
 out vec2 vertexUv;
-void main(){snowData=vec2(0.);world=position;rockNormal=pebbleNormal;
+void main(){priorClip=priorVP*vec4(position,1.);snowData=vec2(0.);world=position;rockNormal=pebbleNormal;
 ${treeFlow?`
   float flexibility=branch.x;
   if(flexibility>=0.){
@@ -32,7 +33,17 @@ ${treeFlow?`
   float flutter=sin(float(link%1024)*3.7+time*6.)*.035;
   world.y+=flexibility*(flutter*min(1.,length(shoot)*5.)-.42*length(shoot));
   ${snowMode?`
-  vec2 load=texelFetch(branchLoad,ivec2(link%1024,0),0).rg;
+  vec4 state=texelFetch(branchLoad,ivec2(link%1024,0),0);
+  vec2 load=state.xy;
+  vec2 root0=texelFetch(branchLoad,ivec2(link/1024,1),0).xy;
+  vec2 tip0=texelFetch(branchLoad,ivec2(link%1024,1),0).xy;
+  vec3 old=position;
+  old.xz+=root0*bend+flexibility*tip0;
+  old.y-=.065*dot(root0,root0)*h*h*h;
+  float f0=sin(float(link%1024)*3.7+priorTime*6.)*.035;
+  old.y+=flexibility*(f0*min(1.,length(tip0)*5.)-.42*length(tip0)-state.z);
+  if(albedo.r<0.)old.y+=albedo.g*min(1.,state.w*2.);
+  priorClip=priorVP*vec4(old,1.);
   world.y-=flexibility*load.x;
   snowData=vec2(albedo.r<0.?4.:albedo.g>albedo.r?2.:1.,branch.z<0.?0.:load.y);
   if(albedo.r<0.)world.y+=albedo.g*min(1.,load.y*2.);
@@ -43,7 +54,7 @@ vertexAlbedo=albedo;vertexUv=uv;gl_Position=vp*vec4(world,1.);}`;
   const fragment = `#version 300 es
 precision highp float;
 ${curtainGLSL}
-in vec3 world,vertexAlbedo;in vec2 snowData;
+in vec3 world,vertexAlbedo;in vec2 snowData;in vec4 priorClip;uniform vec2 viewportSize;
 in vec4 rockNormal;
 in vec2 vertexUv;
 uniform vec3 camera,lamp,wind;
@@ -155,7 +166,7 @@ void main(){
   scene+=haze*flashScatter(.5*(camera+world),normalize(world-camera))*.24;`:''}
   ${snowMode?'scene=throughSnow(scene,camera,normalize(world-camera),distanceToEye);':''}
   color=vec4(${mist?'throughMist(scene,camera,normalize(world-camera),distanceToEye)':'scene'},1.);
-  depth=vec4(distanceToEye,${snowMode?'frost>.52?4.:snowData.x,.5+.5*dot(n,normalize(vec3(-.69,.64,.33)))':'0.,0.'},1.);
+  depth=vec4(distanceToEye,${snowMode?'(frost>.52?4.:snowData.x)+.25*(1.+dot(n,normalize(vec3(-.69,.64,.33)))),.5+.5*priorClip.xy/max(.001,priorClip.w)-gl_FragCoord.xy/viewportSize':'0.,0.,1.'});
 }`;
   const p=program(vertex,fragment), entries=[];
   const oldActive=gl.getParameter(gl.ACTIVE_TEXTURE);
@@ -255,6 +266,12 @@ void main(){
       gl.uniform1i(gl.getUniformLocation(p,'surfaceLight'),!!scatter);
     }
     gl.uniformMatrix4fv(gl.getUniformLocation(p,'vp'),false,vp);
+    if(snowMode){
+      gl.uniformMatrix4fv(gl.getUniformLocation(p,'priorVP'),false,lastVP||vp);
+      gl.uniform1f(gl.getUniformLocation(p,'priorTime'),lastTime);
+      gl.uniform2f(gl.getUniformLocation(p,'viewportSize'),gl.drawingBufferWidth,gl.drawingBufferHeight);
+      lastVP=new Float32Array(vp);lastTime=time;
+    }
     gl.uniform3fv(gl.getUniformLocation(p,'camera'),camera);
     gl.uniform3fv(gl.getUniformLocation(p,'lamp'),lamp);
     gl.uniform3fv(gl.getUniformLocation(p,'wind'),wind);

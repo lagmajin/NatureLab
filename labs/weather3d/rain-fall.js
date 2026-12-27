@@ -394,9 +394,26 @@ void main(){
       gl.bindVertexArray(vao);gl.useProgram(program);
     }
   }
+  const hitSample=new Float32Array(22*Math.min(1024,COUNT));
+  function advanceFragments(dt){
+    const system=windModel.fragments;
+    if(!system)return;
+    const t=tick/stepHz,hits=[];
+    if(system.impacts){
+      gl.bindBuffer(gl.COPY_READ_BUFFER,buffers[index]);
+      gl.getBufferSubData(gl.COPY_READ_BUFFER,0,hitSample);
+      gl.bindBuffer(gl.COPY_READ_BUFFER,null);
+      for(let i=12;i<hitSample.length&&hits.length<8;i+=22){
+        const [x,z,stamp,speed]=hitSample.subarray(i,i+4);
+        if(stamp>t-dt&&stamp<=t&&speed>0&&Math.abs(x)<8&&z>1&&z<13)
+          hits.push({x,y:.01,z,speed,id:Math.imul(tick,12347)+i});
+      }
+    }
+    system.step(t,dt,hits);
+  }
   function advanceWind(){
     const wind=driveWind(tick);windModel.mist?.step(tick/stepHz,wind,buffers[index]);windModel.branches?.step();
-    windModel.fragments?.step(tick/stepHz,1/fluid.hz);
+    advanceFragments(1/fluid.hz);
     gl.bindVertexArray(vao);gl.useProgram(program);
     fluid.bind(program);
   }
@@ -427,7 +444,7 @@ void main(){
       advance(1-index,1/stepHz);index=1-index;tick++;
       batch?.record(buffers[index],tick,tick===goal);
       if(fluid && tick%(stepHz/fluid.hz)===0)advanceWind();
-      if(!fluid&&tick%(stepHz/30)===0)windModel.fragments?.step(tick/stepHz,1/30);
+      if(!fluid&&tick%(stepHz/30)===0)advanceFragments(1/30);
       if(pool&&tick%2===0){
         pool.step(tick/stepHz,buffers[index],spray[index],(tick-2)/stepHz);
         gl.bindVertexArray(vao);gl.useProgram(program);

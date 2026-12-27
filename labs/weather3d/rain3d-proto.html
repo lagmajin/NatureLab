@@ -348,6 +348,7 @@ vec3 skyCol(vec3 d){
   base+=vec3(.009,.006,.004)*exp(-max(d.y,0.)*16.0);
   return base;
 }
+uniform float soilHaze;
 uniform highp sampler2D uImpacts,uPool,uNearPool,uSetup;
 uniform bool hasSetup;
 float levelAt(vec2 xz){
@@ -448,7 +449,7 @@ void main(){
   }
   float haze=fbm3(vec2(d.x*4.+uT*.42,d.y*9.+.07*uT));
   winter=mix(winter,air,(.055+.18*haze)*smoothstep(3.,18.,range));
-  o=vec4(throughSnow(winter,eye,d,range),1.);oD=vec4(range,range<15.?3.:0.,toonLight,1.);return;
+  o=vec4(throughSnow(winter,eye,d,range),1.);oD=vec4(range,range<15.?3.+.5*clamp(toonLight,0.,1.):0.,0.,0.);return;
   `:''}
   // pole occlusion (ray vs vertical cylinder in xz)
   vec2 oc=eye.xz-pole.xy;
@@ -867,7 +868,10 @@ void main(){
       float m2=hf2*(0.30+0.70*dn2)*dt*rf*${MISTK.toFixed(2)}*${UP_MIST.toFixed(2)}*gust;
       acc+=vec3(1.0,.72,.46)*m2*att*shaft*(1.0+0.8*shaft)*phase;
       acc+=vec3(.022,.029,.043)*m2*0.30;                       // cool ambient light in the upper layer
-      float fogOd=.016*${MISTK.toFixed(2)}*(lowH*dt*rf+dens)+.020*m2;
+      float dustOd=.022*soilHaze*lowH*dt*rf;
+      tau+=dustOd;
+      acc+=vec3(.051,.038,.028)*dustOd;
+      float fogOd=dustOd+.016*${MISTK.toFixed(2)}*(lowH*dt*rf+dens)+.020*m2;
       acc+=exp(-tau)*(1.-exp(-max(0.,fogOd)))*flash/.13;
       tau+=m2*0.020;
     }
@@ -1372,7 +1376,10 @@ const waterModel=createRainWater({storm:STORM,stones,
 });
 const {pool,drawReturns,waterBudget}=waterModel;
 const pollution=createRainPollution({gpu,COUNT,sprayCount,diameters,paramBuf,flowTerrain});
-windModel.mist=createImpactMist({gpu,fluid,soil:naturalSoil?groundDepthTexture:null,diameters,paramBuf,COUNT,amount:setting('impactMist',1,0,3)});
+const extraKinds=physicsOptions.get('supporting')==='1'?fragmentPresets.supporting:[];
+const customKinds=physicsOptions.get('debrisKinds')?.split(',');
+const addMist=setting('debris',1,0,2)>0&&(customKinds||extraKinds.concat(fragmentPresets[physicsOptions.get('debrisPreset')]||[])).includes('mist');
+windModel.mist=createImpactMist({gpu,fluid,soil:naturalSoil?groundDepthTexture:null,diameters,paramBuf,COUNT,amount:setting('impactMist',addMist?1.25:1,0,3)});
 const pineMesh=pineScene&&fluid?rainPines():null;
 if(pineMesh)windModel.branches=pineSprings(gpu,fluid,pineMesh.tips);
 
@@ -1382,7 +1389,8 @@ window.rainLensHits=lensTracker.events;
 const debrisAmount=setting('debris',forest?1:.65,0,2);
 const biome=physicsOptions.get('debrisPreset')||(forest?'forest':'urban');
 const fragmentKinds=physicsOptions.has('debrisKinds')
-  ?physicsOptions.get('debrisKinds').split(',').filter(k=>Object.hasOwn(fragmentTypes,k))
+  ?physicsOptions.get('debrisKinds').split(',').filter(k=>Object.hasOwn(fragmentTypes,k)||k==='mist'||k==='aerosol')
+  :extraKinds.length?(fragmentPresets[biome]||fragmentPresets.urban).concat(extraKinds)
   :fragmentPresets[biome]||fragmentPresets.urban;
 const debrisSeed=setting('debrisSeed',19341,0,2147483647);
 function makeFragments(){
@@ -1541,6 +1549,7 @@ function drawSplashes(t,vpm){
 function drawBG(t,cam,reflect,reflTex,vpm,scatterPass){
   gl.useProgram(bgP);
   gl.activeTexture(gl.TEXTURE4);gl.bindTexture(gl.TEXTURE_2D,rippleRT.tex);
+  gl.uniform1f(loc(bgP,'soilHaze'),windModel.fragments?.stats.aerosol||0);
   gl.uniform1i(loc(bgP,'uImpacts'),4);
   gl.uniform1i(loc(bgP,'hasSetup'),!!pool?.setup);
   if(pool?.setup){

@@ -25,6 +25,16 @@ def check():
           renderAt(4);
           a.push(sample(3.2,'natural'));
           const frames=[sample(3.2,'anime'),sample(3.2+1/30,'anime')];
+          const velocity=new Float32Array(W*H*4);
+          gl.bindFramebuffer(gl.FRAMEBUFFER,depthRT.fbo);
+          gl.readPixels(0,0,W,H,gl.RGBA,gl.FLOAT,velocity);
+          gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+          let moving=0;
+          for(let i=0;i<velocity.length;i+=4){
+            const m=Math.floor(velocity[i+1]);
+            if((m===1||m===2||m===4)&&Math.hypot(W*velocity[i+2],H*velocity[i+3])>.05)moving++;
+          }
+          if(!moving)throw Error('missing branch motion');
           stylePass.reset();
           const fresh=sample(3.2+1/30,'anime');
           if(frames[1].hash===fresh.hash||frames[1].error||fresh.error)throw Error('temporal pass');

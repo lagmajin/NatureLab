@@ -64,7 +64,7 @@ function snowTransport({terrain,width,height,dx,x0,z0,top=9,seed=721,count=17000
           const sz=z<0?z0+sizeZ-.001:z>=height?z0+.001:z0+rand()*sizeZ;
           spawn(sx,.26+rand()*(top-.26),sz,p.kg,false);
         }
-      }else if(canopy&&t>=(p.freeUntil??-Infinity)&&canopy.intercept(p,oldX,oldY,oldZ)){
+      }else if(canopy&&t>=(p.freeUntil??-Infinity)&&canopy.intercept(p,oldX,oldY,oldZ,rand)){
         if(!p.drift)feed(false);
       }else if(-p.y<=ground(i)){
         pack[i]+=p.kg;settled+=p.kg;

@@ -46,16 +46,18 @@ void main(){
     }
   }
   float y=sum/weight;
-  vec3 data=texelFetch(depthTex,ivec2(gl_FragCoord.xy),0).rgb;
-  int mat=int(data.g+.5);
-  float light=data.b;
+  vec4 data=texelFetch(depthTex,ivec2(gl_FragCoord.xy),0);
+  int mat=int(data.g);
+  float light=fract(data.g)*2.;
   float width=clamp(fwidth(light)*.62,.045,.26);
   // Short history only on matching, low-contrast surfaces. Never blend outlines.
-  vec3 prev=texelFetch(oldDepth,ivec2(gl_FragCoord.xy),0).rgb;
-  float old=luminance(texture(oldFrame,vUv).rgb);
-  if(history&&abs(prev.g-data.g)<.1&&abs(prev.x-z)<.012*max(z,1.)&&abs(old-l)<.05&&edge<.09){
+  vec2 uv0=vUv+((mat==1||mat==2||mat==4)?data.ba:vec2(0.));
+  bool inside=all(greaterThanEqual(uv0,vec2(0.)))&&all(lessThan(uv0,vec2(1.)));
+  vec3 prev=texelFetch(oldDepth,ivec2(clamp(uv0/px,vec2(0.),1./px-1.)),0).rgb;
+  float old=luminance(texture(oldFrame,uv0).rgb);
+  if(history&&inside&&int(prev.g)==mat&&abs(prev.x-z)<.012*max(z,1.)&&abs(old-l)<.05&&edge<.09){
     y+=.46*clamp(old-l,-.028,.028);
-    light+=.42*clamp(prev.b-light,-.08,.08);
+    light+=.42*clamp(fract(prev.g)*2.-light,-.08,.08);
   }
   float paper=grain(floor(gl_FragCoord.xy))-.5;
   float levels=mat==1?5.:mat==2?6.:mat==3?9.:8.;

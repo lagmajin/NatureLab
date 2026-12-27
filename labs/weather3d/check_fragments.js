@@ -82,3 +82,12 @@ waterFlux=100;
 caught.step(32/30,1/30);
 assert(caught.stats.peakMassRatio<=1+leaf.retention+1e-9);
 console.log('dry hold, moving anchor, soaking, gust release, replay and saturation passed');
+
+const extra=createFragmentDynamics({mulberry,kinds:['aerosol','mud','bubble'],amount:2,
+  supply:ps=>ps.map(p=>({bed:0,depth:p.x>0?.03:0,current:[.3,0],air:[2,0,0]}))});
+extra.step(0,1/30,Array.from({length:24},(_,i)=>({id:i,x:i%2?1:-1,z:3,speed:6})));
+assert(extra.stats.bubble>0&&extra.stats.mud>0&&extra.stats.aerosol>0);
+const before=extra.stats.aerosol;
+for(let i=1;i<=60;i++)extra.step(i/30,1/30);
+assert(extra.stats.aerosol<before&&extra.stats.live===0);
+console.log('impact source, aerosol decay and bubble lifetime passed');
